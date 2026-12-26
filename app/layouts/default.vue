@@ -10,6 +10,15 @@ const navItems = [
 ]
 
 const route = useRoute()
+const auth = useAuth()
+await auth.load()
+const { user } = auth
+
+const mobileNav = computed(() => [
+  ...navItems,
+  { label: '搜索', to: '/search' },
+  user.value ? { label: '我的', to: '/me' } : { label: '登录', to: '/login' },
+])
 
 function isActive(to: string) {
   return route.path === to || route.path.startsWith(`${to}/`)
@@ -44,19 +53,40 @@ function isActive(to: string) {
           </NuxtLink>
         </nav>
 
-        <NuxtLink
-          to="/search"
-          class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 px-4 py-1.5 font-sans text-[13px] transition-colors hover:border-primary/40 hover:text-foreground"
-          :class="isActive('/search') ? 'border-primary/40 text-foreground' : 'text-muted-foreground'"
-        >
-          <Search class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline">搜索</span>
-        </NuxtLink>
+        <div class="flex items-center gap-2">
+          <NuxtLink
+            to="/search"
+            class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 px-4 py-1.5 font-sans text-[13px] transition-colors hover:border-primary/40 hover:text-foreground"
+            :class="isActive('/search') ? 'border-primary/40 text-foreground' : 'text-muted-foreground'"
+          >
+            <Search class="h-3.5 w-3.5" />
+            <span class="hidden sm:inline">搜索</span>
+          </NuxtLink>
+
+          <NuxtLink
+            v-if="user"
+            to="/me"
+            class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 py-1 pl-1 pr-3 font-sans text-[13px] text-foreground/80 transition-colors hover:border-primary/40 hover:text-foreground"
+            :class="isActive('/me') ? 'border-primary/40 text-foreground' : ''"
+          >
+            <span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary font-serif text-xs text-primary-foreground">
+              {{ (user.nickname || user.username).slice(0, 1) }}
+            </span>
+            <span class="hidden max-w-[6rem] truncate sm:inline">{{ user.nickname || user.username }}</span>
+          </NuxtLink>
+          <NuxtLink
+            v-else
+            to="/login"
+            class="inline-flex items-center rounded-full bg-primary px-4 py-1.5 font-sans text-[13px] text-primary-foreground transition-colors hover:bg-vermilion-deep"
+          >
+            登录
+          </NuxtLink>
+        </div>
       </div>
 
       <nav class="flex items-center gap-1 overflow-x-auto border-t border-border/50 px-4 py-2 font-sans text-[13px] [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
         <NuxtLink
-          v-for="item in [...navItems, { label: '搜索', to: '/search' }]"
+          v-for="item in mobileNav"
           :key="item.to"
           :to="item.to"
           class="shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 transition-colors"

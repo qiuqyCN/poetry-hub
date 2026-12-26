@@ -1,0 +1,16 @@
+node_modules
+.nuxt
+.output
+.git
+.gitignore
+.vscode
+.tmp
+data
+storage
+.env
+.env.*
+Dockerfile
+.dockerignore
+docker-compose.yml
+README.md
+*.log

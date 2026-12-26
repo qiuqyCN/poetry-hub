@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Poem, PoemListResponse, PoemResponse } from '#shared/types/poetry'
-import { ArrowRight, RefreshCw } from '@lucide/vue'
-import { isSamePoem, parsePoemSlug, poemPath } from '#shared/utils/poem'
+import type { NoteEntry, PoemState } from '#shared/types/user'
+import { ArrowRight, Bookmark, BookmarkCheck, RefreshCw } from '@lucide/vue'
+import { isSamePoem, parsePoemSlug, poemKey, poemPath } from '#shared/utils/poem'
 
 const route = useRoute()
 
@@ -72,6 +73,148 @@ async function drawSameAuthor() {
     drawFailed.value = true
   } finally {
     drawing.value = false
+  }
+}
+
+// 账号相关：收藏、足迹、笔记
+const auth = useAuth()
+await auth.load()
+const { user } = auth
+
+const currentKey = computed(() => (poem.value ? poemKey(poem.value) : ''))
+
+const favorited = ref(false)
+const favPending = ref(false)
+const favError = ref('')
+
+const noteDraft = ref('')
+const noteSaved = ref('')
+const noteSaving = ref(false)
+const noteMessage = ref('')
+const noteError = ref('')
+const noteConfirmDelete = ref(false)
+
+function resetUserState() {
+  favorited.value = false
+  favError.value = ''
+  noteDraft.value = ''
+  noteSaved.value = ''
+  noteMessage.value = ''
+  noteError.value = ''
+  noteConfirmDelete.value = false
+}
+
+async function loadUserState() {
+  resetUserState()
+  const key = currentKey.value
+  if (!user.value || !key || !poem.value) return
+  try {
+    const res = await $fetch<{ data: PoemState }>('/api/me/poem-state', { query: { key } })
+    if (currentKey.value !== key) return
+    favorited.value = res.data.favorited
+    noteDraft.value = res.data.note?.content ?? ''
+    noteSaved.value = res.data.note?.content ?? ''
+  } catch {
+    // 状态读取失败不影响读诗
+  }
+}
+
+async function recordHistory() {
+  if (!user.value || !poem.value) return
+  try {
+    await $fetch('/api/me/history', { method: 'POST', body: { poem: poem.value } })
+  } catch {
+    // 足迹记录失败不影响浏览
+  }
+}
+
+onMounted(async () => {
+  await loadUserState()
+  await recordHistory()
+})
+
+watch(currentKey, async (key, oldKey) => {
+  if (!key || key === oldKey) return
+  await loadUserState()
+  await recordHistory()
+})
+
+async function toggleFavorite() {
+  if (!poem.value || favPending.value) return
+  favError.value = ''
+  if (!user.value) {
+    await navigateTo({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  favPending.value = true
+  const next = !favorited.value
+  try {
+    await $fetch('/api/me/favorites', {
+      method: next ? 'POST' : 'DELETE',
+      body: { poem: poem.value },
+    })
+    favorited.value = next
+  } catch (err) {
+    favError.value = authErrorMessage(err, '操作失败，请稍后再试')
+  } finally {
+    favPending.value = false
+  }
+}
+
+function onNoteInput() {
+  noteMessage.value = ''
+  noteError.value = ''
+  noteConfirmDelete.value = false
+}
+
+async function saveNote() {
+  if (!poem.value || noteSaving.value) return
+  noteMessage.value = ''
+  noteError.value = ''
+  if (!user.value) {
+    await navigateTo({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  const content = noteDraft.value.trim()
+  if (!content) {
+    noteError.value = '笔记内容不能为空'
+    return
+  }
+  noteSaving.value = true
+  try {
+    const res = await $fetch<{ data: NoteEntry }>('/api/me/notes', {
+      method: 'PUT',
+      body: { poem: poem.value, content },
+    })
+    noteDraft.value = res.data.content
+    noteSaved.value = res.data.content
+    noteMessage.value = '笔记已保存'
+  } catch (err) {
+    noteError.value = authErrorMessage(err, '保存失败，请稍后再试')
+  } finally {
+    noteSaving.value = false
+  }
+}
+
+async function deleteNote() {
+  if (!poem.value || noteSaving.value) return
+  if (!noteConfirmDelete.value) {
+    noteConfirmDelete.value = true
+    noteMessage.value = ''
+    noteError.value = ''
+    return
+  }
+  noteSaving.value = true
+  try {
+    await $fetch('/api/me/notes', { method: 'DELETE', body: { poem: poem.value } })
+    noteDraft.value = ''
+    noteSaved.value = ''
+    noteConfirmDelete.value = false
+    noteMessage.value = '笔记已删除'
+  } catch (err) {
+    noteError.value = authErrorMessage(err, '删除失败，请稍后再试')
+  } finally {
+    noteSaving.value = false
   }
 }
 </script>
@@ -171,6 +314,18 @@ async function drawSameAuthor() {
       <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
+          class="inline-flex items-center gap-2 rounded-full border px-5 py-2 font-sans text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          :class="favorited
+            ? 'border-primary/45 bg-accent/55 text-primary'
+            : 'border-border bg-card/70 text-foreground/80 hover:border-primary/40 hover:text-primary'"
+          :disabled="favPending"
+          @click="toggleFavorite"
+        >
+          <component :is="favorited ? BookmarkCheck : Bookmark" class="h-4 w-4" />
+          {{ favorited ? '已收藏' : '收藏' }}
+        </button>
+        <button
+          type="button"
           class="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-5 py-2 font-sans text-sm text-foreground/80 transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="drawing || !poem.author"
           @click="drawSameAuthor"
@@ -191,6 +346,73 @@ async function drawSameAuthor() {
       <p v-if="drawFailed" class="mt-3 text-center font-sans text-xs text-muted-foreground">
         这次没有抽到，稍后再试
       </p>
+      <p v-if="favError" class="mt-3 text-center font-sans text-xs text-primary">
+        {{ favError }}
+      </p>
+
+      <section class="mt-10 rounded-2xl border border-border/80 bg-card/70 p-5 md:p-6">
+        <div class="flex items-center gap-2.5">
+          <span class="h-4 w-1 rounded-full bg-primary" />
+          <p class="eyebrow">
+            Notes · 我的笔记
+          </p>
+        </div>
+
+        <template v-if="!user">
+          <p class="mt-3 font-sans text-sm leading-7 text-muted-foreground">
+            <NuxtLink :to="{ path: '/login', query: { redirect: route.fullPath } }" class="text-primary transition-opacity hover:opacity-80">
+              登录
+            </NuxtLink>
+            后可以收藏这首诗，并写下属于你的笔记。
+          </p>
+        </template>
+
+        <template v-else>
+          <textarea
+            v-model="noteDraft"
+            rows="4"
+            maxlength="2000"
+            placeholder="写下你读这首诗的所感……"
+            class="mt-4 w-full resize-y rounded-xl border border-border bg-background px-4 py-3 font-serif text-[15px] leading-8 text-foreground outline-none transition-colors placeholder:text-muted-foreground/55 focus:border-primary/45 focus:ring-2 focus:ring-primary/10"
+            @input="onNoteInput"
+          />
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p v-if="noteMessage" class="font-sans text-xs text-pine">
+              {{ noteMessage }}
+            </p>
+            <p v-else-if="noteError" class="font-sans text-xs text-primary">
+              {{ noteError }}
+            </p>
+            <p v-else class="font-sans text-[11px] text-muted-foreground">
+              {{ noteDraft.length }} / 2000
+            </p>
+
+            <div class="flex items-center gap-2">
+              <button
+                v-if="noteSaved"
+                type="button"
+                class="rounded-full border px-4 py-1.5 font-sans text-xs transition-colors disabled:opacity-50"
+                :class="noteConfirmDelete
+                  ? 'border-primary/45 bg-accent/55 text-primary'
+                  : 'border-border text-foreground/75 hover:border-primary/40 hover:text-primary'"
+                :disabled="noteSaving"
+                @click="deleteNote"
+              >
+                {{ noteConfirmDelete ? '确认删除' : '删除笔记' }}
+              </button>
+              <button
+                type="button"
+                class="rounded-full bg-primary px-5 py-2 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
+                :disabled="noteSaving"
+                @click="saveNote"
+              >
+                {{ noteSaving ? '保存中…' : noteSaved ? '更新笔记' : '保存笔记' }}
+              </button>
+            </div>
+          </div>
+        </template>
+      </section>
     </article>
   </div>
 </template>

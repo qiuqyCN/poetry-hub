@@ -2,6 +2,9 @@
   "name": "poetry-hub",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
@@ -16,6 +19,7 @@
     "@vueuse/core": "^14.4.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "nodemailer": "^11.1.0",
     "nuxt": "^4.7.1",
     "reka-ui": "^2.12.0",
     "shadcn-nuxt": "2.9.0",
@@ -24,6 +28,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/nodemailer": "^8.0.2",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "^5.9.0"
