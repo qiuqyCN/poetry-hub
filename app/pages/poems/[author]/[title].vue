@@ -350,6 +350,8 @@ async function deleteNote() {
         {{ favError }}
       </p>
 
+      <PoetryPoemInsight v-if="poem" :poem="poem" />
+
       <section class="mt-10 rounded-2xl border border-border/80 bg-card/70 p-5 md:p-6">
         <div class="flex items-center gap-2.5">
           <span class="h-4 w-1 rounded-full bg-primary" />

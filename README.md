@@ -37,6 +37,21 @@ MAIL_FROM=诗词文库 <no-reply@example.com>
 PUBLIC_SITE_URL=https://your-domain.example
 ```
 
+### 译文赏析
+
+诗词详情页支持按需生成 AI 译文、赏析与字词注释，结果缓存在应用库的 `poem_insights` 表中，缓存命中不会重复调用模型。需配置 DeepSeek：
+
+```bash
+DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_TIMEOUT_MS=45000
+INSIGHT_DAILY_LIMIT=300
+```
+
+- 未配置 `DEEPSEEK_API_KEY` 时详情页会提示「译文赏析暂未开放」，已缓存内容仍可正常展示
+- 游客按 IP 限 3 次/小时，登录用户按账号限 20 次/小时，另有全局 24 小时滚动保护上限 `INSIGHT_DAILY_LIMIT`（默认 300）；缓存命中不占额度
+
 ## 生产构建
 
 ```bash

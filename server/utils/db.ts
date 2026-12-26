@@ -8,7 +8,7 @@ function resolveDbPath() {
   return resolve(process.env.APP_DATABASE_PATH || 'storage/app.db')
 }
 
-/** 应用数据库：用户、会话、收藏、足迹、笔记、重置密码令牌 */
+/** 应用数据库：用户、会话、收藏、足迹、笔记、重置密码令牌、译文赏析缓存 */
 export function useDb(): DatabaseSync {
   if (db) return db
 
@@ -67,6 +67,19 @@ export function useDb(): DatabaseSync {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, poem_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS poem_insights (
+      poem_key TEXT PRIMARY KEY,
+      content_hash TEXT NOT NULL,
+      title TEXT NOT NULL,
+      author TEXT,
+      translation TEXT NOT NULL,
+      appreciation TEXT NOT NULL,
+      annotations_json TEXT NOT NULL,
+      model TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
     );
   `)
   return db

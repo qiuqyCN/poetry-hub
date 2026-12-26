@@ -8,10 +8,9 @@ interface Bucket {
 
 const buckets = new Map<string, Bucket>()
 
-/** 按操作类型 + IP 的简易内存限流，防止登录、注册、找回密码被暴力尝试 */
-export function enforceRateLimit(event: H3Event, action: string, limit = 10, windowMs = 60_000) {
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'local'
-  const key = `${action}:${ip}`
+/** 按操作类型 + 身份标识的简易内存限流 */
+export function enforceRateLimitFor(identity: string, action: string, limit = 10, windowMs = 60_000) {
+  const key = `${action}:${identity || 'local'}`
   const now = Date.now()
   const entry = buckets.get(key)
 
@@ -33,4 +32,10 @@ export function enforceRateLimit(event: H3Event, action: string, limit = 10, win
       message: '操作过于频繁，请稍后再试',
     })
   }
+}
+
+/** 按操作类型 + IP 的简易内存限流，防止登录、注册、找回密码被暴力尝试 */
+export function enforceRateLimit(event: H3Event, action: string, limit = 10, windowMs = 60_000) {
+  const ip = getRequestIP(event, { xForwardedFor: true }) || 'local'
+  enforceRateLimitFor(ip, action, limit, windowMs)
 }

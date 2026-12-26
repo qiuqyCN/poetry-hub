@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 FROM node:26-bookworm-slim AS base
 ENV TZ=Asia/Shanghai \
     PNPM_HOME=/pnpm \
