@@ -59,7 +59,7 @@ cp .env.example .env
 | `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db` |
 | `APP_DATABASE_PATH` | 账号与缓存数据库路径，默认 `data/app.db` |
 | `DEEPSEEK_API_KEY` 等 | 译文赏析配置；不填时详情页显示「暂未开放」，已缓存内容仍可展示 |
-| `SMTP_HOST` 等 | 找回密码邮件配置；不填时开发环境返回重置链接，生产环境只记录日志 |
+| `RESEND_API_KEY` / `MAIL_FROM` | 找回密码邮件（Resend）配置；不填密钥时开发环境返回重置链接，生产环境只记录日志 |
 
 未配置 `DEEPSEEK_API_KEY` 时，游客按 IP 限 3 次/小时，登录用户按账号限 20 次/小时，另有全站 24 小时滚动保护上限 `INSIGHT_DAILY_LIMIT`（默认 300）；缓存命中不占额度。
 

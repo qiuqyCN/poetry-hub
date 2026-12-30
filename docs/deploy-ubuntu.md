@@ -89,11 +89,11 @@ sudo -u poetry nano /opt/poetry-hub/.env
 | `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db` |
 | `APP_DATABASE_PATH` | 账号、收藏、笔记与赏析缓存数据库路径，默认 `data/app.db`，需对部署用户可写 |
 | `DEEPSEEK_API_KEY` 等 | 译文赏析密钥，不填则功能显示「暂未开放」 |
-| `SMTP_HOST` 等 | 找回密码邮件配置，不填时生产环境只记录重置链接日志不会发信 |
+| `RESEND_API_KEY` / `MAIL_FROM` | 找回密码邮件（Resend）配置，不填密钥时生产环境只记录重置链接日志不会发信；`MAIL_FROM` 需为 Resend 已验证域名下的发件地址 |
 
 安全注意事项：
 
-- 不要把 `.env`、API Key、SMTP 密码提交到 Git 或发到聊天记录中（`.gitignore` 已忽略 `.env` 与 `.env.*`，仅保留 `.env.example`）
+- 不要把 `.env`、API Key、Resend 密钥提交到 Git 或发到聊天记录中（`.gitignore` 已忽略 `.env` 与 `.env.*`，仅保留 `.env.example`）
 - 若部署后修改域名，重新执行 `pnpm build` 并重启服务（或同时在 systemd 中设置 `NUXT_PUBLIC_SITE_URL` 为新的地址）
 
 ## 5. 安装依赖并构建
@@ -289,6 +289,6 @@ sudo systemctl restart poetry-hub
 - **接口返回「诗词数据版本不兼容」**：数据库表结构过旧，请下载与项目匹配的 `poetry.db` 版本。
 - **端口 3000 被占用**：修改 `.env` 的 `PORT`，重启服务，并同步修改反向代理的上游地址。
 - **生成的 sitemap / canonical 链接是 localhost**：检查 `.env` 的 `PUBLIC_SITE_URL`，修改后重新 `pnpm build` 并重启服务。
-- **找回密码收不到邮件**：检查 `SMTP_HOST`、账号与授权码；未配置 SMTP 时生产环境只在日志中记录重置链接，可用 `journalctl -u poetry-hub` 查看。
+- **找回密码收不到邮件**：检查 `RESEND_API_KEY` 是否有效、`MAIL_FROM` 是否为 Resend 已验证域名下的发件地址；未配置密钥时生产环境只在日志中记录重置链接，可用 `journalctl -u poetry-hub` 查看。
 - **译文赏析显示暂未开放**：检查 `.env` 是否填写 `DEEPSEEK_API_KEY`，修改后重启服务。
 - **页面全部变成简体 / 繁体切换无效**：确认反向代理没有改写路径前缀，繁体地址形如 `https://poetry.example.com/zh-Hant/poems`。

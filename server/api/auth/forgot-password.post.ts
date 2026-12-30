@@ -33,8 +33,8 @@ export default defineEventHandler(async (event) => {
     return { data: { ok: true, message: GENERIC_MESSAGE } }
   }
 
-  // 未配置 SMTP 时：服务端只记日志，开发模式下把链接返回给页面方便本地调试
-  console.warn('[mail] SMTP 未配置，重置链接：', resetUrl)
+  // 未配置邮件服务时：服务端只记日志，开发模式下把链接返回给页面方便本地调试
+  console.warn('[mail] RESEND_API_KEY 未配置，重置链接：', resetUrl)
   return {
     data: {
       ok: true,

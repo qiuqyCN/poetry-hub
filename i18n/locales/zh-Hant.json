@@ -322,7 +322,7 @@
     "sending": "正在發送…",
     "sendResetLink": "發送重置連結",
     "errorForgotEmail": "請輸入註冊時使用的郵箱",
-    "smtpHint": "當前未配置 SMTP，開發模式可直接打開：",
+    "mailHint": "當前未配置郵件服務，開發模式可直接打開：",
     "resetLink": "重置密碼連結",
     "backLogin": "返回登錄",
     "resetSeoTitle": "重置密碼",

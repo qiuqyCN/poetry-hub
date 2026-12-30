@@ -97,7 +97,7 @@ async function submit() {
             {{ message }}
           </p>
           <p v-if="devResetUrl" class="mt-4 rounded-xl border border-dashed border-border bg-background/70 px-4 py-3 font-sans text-xs leading-6 text-muted-foreground">
-            {{ t('auth.smtpHint') }}
+            {{ t('auth.mailHint') }}
             <NuxtLink :to="devResetTo" class="break-all text-primary underline underline-offset-4">
               {{ t('auth.resetLink') }}
             </NuxtLink>
