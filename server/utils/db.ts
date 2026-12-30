@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { migratePoemInsights } from './insightMigration'
 import { migratePoemRefs } from './poemRefsMigration'
 
 let db: DatabaseSync | null = null
@@ -84,5 +85,6 @@ export function useDb(): DatabaseSync {
     );
   `)
   migratePoemRefs(db)
+  migratePoemInsights(db)
   return db
 }

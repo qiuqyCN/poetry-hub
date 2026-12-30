@@ -11,13 +11,16 @@ const props = withDefaults(defineProps<{
 
 const { t } = useI18n()
 
-const key = computed(() => poemInsightKey(props.poem, props.lang))
+const key = computed(() => poemInsightKey(props.poem))
+const requestKey = computed(() => `${key.value}:${props.lang}`)
 
 const { data } = await useAsyncData(
-  () => `poem-insight:${key.value}`,
-  () => $fetch<InsightStateResponse>('/api/poetry/insight', { query: { key: key.value } }),
+  () => `poem-insight:${requestKey.value}`,
+  () => $fetch<InsightStateResponse>('/api/poetry/insight', {
+    query: { key: key.value, lang: props.lang },
+  }),
   {
-    watch: [key],
+    watch: [requestKey],
     default: () => ({ data: { enabled: false, insight: null } }),
   },
 )
@@ -32,7 +35,7 @@ const generating = ref(false)
 const genError = ref('')
 let requestToken = 0
 
-watch(key, () => {
+watch(requestKey, () => {
   requestToken += 1
   generating.value = false
   genError.value = ''
@@ -41,7 +44,7 @@ watch(key, () => {
 async function generate() {
   if (generating.value) return
   const token = ++requestToken
-  const targetKey = key.value
+  const targetKey = requestKey.value
   generating.value = true
   genError.value = ''
   try {
@@ -49,10 +52,10 @@ async function generate() {
       method: 'POST',
       body: { poem: props.poem, lang: props.lang },
     })
-    if (token !== requestToken || key.value !== targetKey) return
+    if (token !== requestToken || requestKey.value !== targetKey) return
     data.value = { data: { enabled: true, insight: res.data } }
   } catch (err) {
-    if (token !== requestToken || key.value !== targetKey) return
+    if (token !== requestToken || requestKey.value !== targetKey) return
     genError.value = authErrorMessage(err, t('insight.error'))
   } finally {
     if (token === requestToken) generating.value = false

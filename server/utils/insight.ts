@@ -1,7 +1,7 @@
-import type { Poem, PoetryLang } from '#shared/types/poetry'
+import type { Poem } from '#shared/types/poetry'
 import type { InsightAnnotation, PoemInsight } from '#shared/types/insight'
 import { createError, isError } from 'h3'
-import { poemInsightKey, poemKey } from '#shared/utils/poem'
+import { poemContentHash, poemInsightKey } from '#shared/utils/poem'
 import { useDb } from './db'
 
 const DEFAULT_BASE_URL = 'https://api.deepseek.com'
@@ -62,17 +62,6 @@ export function getDailyInsightLimit() {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : DEFAULT_DAILY_LIMIT
 }
 
-/** 对整首诗词内容做稳定哈希，正文变化时让旧缓存失效 */
-export function poemContentHash(poem: Pick<Poem, 'id' | 'title' | 'content' | 'author'>) {
-  const text = `${poemKey(poem)}|${poem.content.join('\n')}`
-  let value = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    value ^= text.charCodeAt(i)
-    value = Math.imul(value, 0x01000193)
-  }
-  return `${text.length}-${(value >>> 0).toString(36)}`
-}
-
 function parseAnnotations(raw: string): InsightAnnotation[] {
   try {
     const data = JSON.parse(raw)
@@ -104,11 +93,11 @@ function mapInsight(row: InsightRow): PoemInsight {
   }
 }
 
-/** 按完整诗词读取缓存；正文哈希不一致时视为未命中 */
-export function findInsight(poem: Pick<Poem, 'id' | 'title' | 'content' | 'author'>, lang: PoetryLang = 'zh-Hans'): PoemInsight | null {
+/** 按完整诗词读取简体缓存；正文哈希不一致时视为未命中 */
+export function findInsight(poem: Pick<Poem, 'id' | 'title' | 'content' | 'author'>): PoemInsight | null {
   const row = useDb()
     .prepare(`SELECT ${INSIGHT_COLUMNS} FROM poem_insights WHERE poem_key = ?`)
-    .get(poemInsightKey(poem, lang)) as unknown as InsightRow | undefined
+    .get(poemInsightKey(poem)) as unknown as InsightRow | undefined
   if (!row || row.content_hash !== poemContentHash(poem)) return null
   return mapInsight(row)
 }
@@ -121,9 +110,9 @@ export function findInsightByKey(key: string): PoemInsight | null {
   return row ? mapInsight(row) : null
 }
 
-function saveInsight(poem: Poem, content: GeneratedInsight, model: string, lang: PoetryLang): PoemInsight {
+function saveInsight(poem: Poem, content: GeneratedInsight, model: string): PoemInsight {
   const now = Date.now()
-  const key = poemInsightKey(poem, lang)
+  const key = poemInsightKey(poem)
   useDb().prepare(`
     INSERT INTO poem_insights (
       poem_key, content_hash, title, author, translation, appreciation,
@@ -152,7 +141,7 @@ function saveInsight(poem: Poem, content: GeneratedInsight, model: string, lang:
     now,
   )
 
-  return findInsight(poem, lang) as PoemInsight
+  return findInsight(poem) as PoemInsight
 }
 
 function cleanText(value: unknown, maxLength: number) {
@@ -212,12 +201,11 @@ function parseModelContent(raw: string): GeneratedInsight {
   return { translation, appreciation, annotations }
 }
 
-function buildUserPrompt(poem: Poem, lang: PoetryLang) {
+function buildUserPrompt(poem: Poem) {
   const author = poem.author?.name ?? '佚名'
   const dynasty = poem.dynasty?.name ? `（${poem.dynasty.name}）` : ''
   const type = poem.type?.name ? `\n体裁：${poem.type.name}` : ''
-  const langNote = lang === 'zh-Hant' ? '\n请使用繁体中文输出。' : ''
-  return `请解读下面这首诗词：\n\n标题：${poem.title}\n作者：${author}${dynasty}${type}\n正文：\n${poem.content.join('\n')}${langNote}`
+  return `请解读下面这首诗词：\n\n标题：${poem.title}\n作者：${author}${dynasty}${type}\n正文：\n${poem.content.join('\n')}`
 }
 
 const SYSTEM_PROMPT = [
@@ -229,13 +217,7 @@ const SYSTEM_PROMPT = [
   'JSON 格式：{"translation":"整首诗的白话译文","appreciation":"赏析","annotations":[{"term":"字词","note":"简要解释"}]}',
 ].join('\n')
 
-function systemPromptFor(lang: PoetryLang) {
-  return lang === 'zh-Hant'
-    ? `${SYSTEM_PROMPT}\n请使用繁体中文撰写译文、赏析与注释。`
-    : SYSTEM_PROMPT
-}
-
-async function requestDeepSeekInsight(poem: Poem, config: DeepSeekConfig, lang: PoetryLang): Promise<GeneratedInsight> {
+async function requestDeepSeekInsight(poem: Poem, config: DeepSeekConfig): Promise<GeneratedInsight> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), config.timeoutMs)
 
@@ -249,8 +231,8 @@ async function requestDeepSeekInsight(poem: Poem, config: DeepSeekConfig, lang: 
       body: JSON.stringify({
         model: config.model,
         messages: [
-          { role: 'system', content: systemPromptFor(lang) },
-          { role: 'user', content: buildUserPrompt(poem, lang) },
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: buildUserPrompt(poem) },
         ],
         temperature: 0.6,
         max_tokens: 2000,
@@ -284,13 +266,13 @@ async function requestDeepSeekInsight(poem: Poem, config: DeepSeekConfig, lang: 
 }
 
 /** 查询同主键正在进行的生成任务，供并发请求直接复用 */
-export function getInflightInsight(poem: Pick<Poem, 'id' | 'title' | 'content' | 'author'>, lang: PoetryLang = 'zh-Hans'): Promise<PoemInsight> | null {
-  return inflight.get(poemInsightKey(poem, lang)) ?? null
+export function getInflightInsight(poem: Pick<Poem, 'id' | 'title' | 'content' | 'author'>): Promise<PoemInsight> | null {
+  return inflight.get(poemInsightKey(poem)) ?? null
 }
 
-/** 生成并缓存赏析；同主键并发请求复用同一次模型调用，避免重复扣费 */
-export function generateInsight(poem: Poem, lang: PoetryLang = 'zh-Hans'): Promise<PoemInsight> {
-  const key = poemInsightKey(poem, lang)
+/** 生成并缓存简体赏析；同主键并发请求复用同一次模型调用，避免重复扣费 */
+export function generateInsight(poem: Poem): Promise<PoemInsight> {
+  const key = poemInsightKey(poem)
   const existing = inflight.get(key)
   if (existing) return existing
 
@@ -300,8 +282,8 @@ export function generateInsight(poem: Poem, lang: PoetryLang = 'zh-Hans'): Promi
   }
 
   const task = (async () => {
-    const content = await requestDeepSeekInsight(poem, config, lang)
-    return saveInsight(poem, content, config.model, lang)
+    const content = await requestDeepSeekInsight(poem, config)
+    return saveInsight(poem, content, config.model)
   })()
 
   inflight.set(key, task)
