@@ -1,0 +1,147 @@
+name: Deploy production
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.8.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        env:
+          # 构建时写入 canonical / sitemap 使用的站点地址；默认使用线上域名
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://shichi.qiuyun.dev' }}
+        run: pnpm build
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuxt-output
+          path: .output
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download build output
+        uses: actions/download-artifact@v4
+        with:
+          name: nuxt-output
+          path: deploy-output
+
+      - name: Resolve output directory
+        id: output
+        run: |
+          if [ -d deploy-output/.output ]; then
+            echo "dir=deploy-output/.output" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=deploy-output" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SSH_PRIVATE_KEY" ] || [ -z "$SSH_HOST" ]; then
+            echo "缺少 GitHub Secrets：SSH_PRIVATE_KEY / SSH_HOST" >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          PORT="${SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload output and restart service
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          OUTPUT_DIR: ${{ steps.output.outputs.dir }}
+        run: |
+          set -euo pipefail
+          PORT="${SSH_PORT:-22}"
+          SSH="ssh -i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes"
+          REMOTE_ROOT="/www/wwwroot/poetry-hub"
+
+          $SSH "root@${SSH_HOST}" "rm -rf '${REMOTE_ROOT}/.output-next' && mkdir -p '${REMOTE_ROOT}/.output-next'"
+          rsync -az --delete -e "$SSH" "${OUTPUT_DIR}/" "root@${SSH_HOST}:${REMOTE_ROOT}/.output-next/"
+
+          $SSH "root@${SSH_HOST}" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd /www/wwwroot/poetry-hub
+
+          # 读取实际监听端口，默认 3000
+          PORT="$(grep -E '^PORT=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"\r ' || true)"
+          PORT="${PORT:-3000}"
+
+          if [ ! -d .output-next ]; then
+            echo "missing .output-next" >&2
+            exit 1
+          fi
+
+          systemctl stop poetry-hub || true
+          if [ -d .output ]; then
+            rm -rf .output.prev
+            mv .output .output.prev
+          fi
+          mv .output-next .output
+          systemctl start poetry-hub
+
+          ok=0
+          for i in $(seq 1 20); do
+            if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null 2>&1; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ok" -ne 1 ]; then
+            echo "health check failed, rolling back" >&2
+            systemctl stop poetry-hub || true
+            rm -rf .output
+            if [ -d .output.prev ]; then
+              mv .output.prev .output
+              systemctl start poetry-hub
+            fi
+            exit 1
+          fi
+
+          rm -rf .output.prev
+          systemctl is-active --quiet poetry-hub
+          echo "deploy ok"
+          REMOTE

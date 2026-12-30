@@ -53,7 +53,7 @@ sudo -u poetry -H bash -lc '
 ```bash
 sudo -u poetry -H bash -lc '
   cd /opt/poetry-hub &&
-  mkdir -p data storage &&
+  mkdir -p data &&
   bash scripts/download-poetry-db.sh
 '
 ```
@@ -86,9 +86,10 @@ sudo -u poetry nano /opt/poetry-hub/.env
 | --- | --- |
 | `PUBLIC_SITE_URL` | 站点对外访问地址，例如 `https://poetry.example.com`，用于找回密码链接、canonical、hreflang、分享链接、`robots.txt` 与 `sitemap.xml`。请在 `pnpm build` 之前设置好 |
 | `PORT` / `HOST` | 应用监听端口与地址，默认 `3000` / `127.0.0.1`，由反向代理转发 |
-| `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db` |
-| `APP_DATABASE_PATH` | 账号、收藏、笔记与赏析缓存数据库路径，默认 `data/app.db`，需对部署用户可写 |
+| `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db`；可填绝对路径，例如 `/www/data/poetry.db` |
+| `APP_DATABASE_PATH` | 账号、收藏、笔记与赏析缓存数据库路径，默认 `data/app.db`；可填绝对路径，例如 `/www/data/app.db`，目录不存在会自动创建，需对运行服务的用户可写 |
 | `DEEPSEEK_API_KEY` 等 | 译文赏析密钥，不填则功能显示「暂未开放」 |
+| `INSIGHT_GUEST_LIMIT` / `INSIGHT_USER_LIMIT` / `INSIGHT_DAILY_LIMIT` | DeepSeek 调用限制，默认游客 3 次/小时/IP、登录用户 10 次/小时/账号、全站 200 次/24 小时 |
 | `RESEND_API_KEY` / `MAIL_FROM` | 找回密码邮件（Resend）配置，不填密钥时生产环境只记录重置链接日志不会发信；`MAIL_FROM` 需为 Resend 已验证域名下的发件地址 |
 
 安全注意事项：
@@ -268,6 +269,36 @@ sudo systemctl stop poetry-hub
 sudo -u poetry cp -a /opt/poetry-hub/data/app.db /opt/poetry-hub/data/app.db.bak-$(date +%F)
 sudo systemctl start poetry-hub
 ```
+
+### GitHub Actions 自动部署
+
+仓库已提供 `.github/workflows/deploy.yml`，每次 push 到 `master` 或手动触发时，会在 GitHub Actions 构建 `.output` 并通过 SSH 发布到服务器。
+
+当前工作流参数：
+
+- 服务器登录用户：`root`
+- 部署目录：`/www/wwwroot/poetry-hub`
+- systemd 服务名：`poetry-hub`
+- 线上域名：`https://shichi.qiuyun.dev`
+- 只替换 `.output`，服务器上的 `data/` 与 `.env` 不会被覆盖
+
+需要在 GitHub 仓库的 Settings → Secrets and variables → Actions 中添加：
+
+| Secret | 说明 |
+| --- | --- |
+| `SSH_HOST` | 服务器 IP 或域名 |
+| `SSH_PRIVATE_KEY` | 服务器 `root` 的 SSH 私钥 |
+| `SSH_PORT` | 可选，SSH 端口，默认 22 |
+| `PUBLIC_SITE_URL`（Variable，可选） | 覆盖默认的 `https://shichi.qiuyun.dev` |
+
+服务器一次性准备：
+
+1. 确认已安装 `rsync`：`sudo apt install -y rsync`
+2. 确认 `/www/wwwroot/poetry-hub/.env` 已配置，`data/poetry.db` 与 `data/app.db` 已存在
+3. 确认 `systemctl status poetry-hub` 可正常启动
+4. 把对应的 SSH 公钥加入 `/root/.ssh/authorized_keys`
+
+部署流程会在上传到 `.output-next` 后停止服务、替换 `.output`、启动服务并访问本机首页做健康检查；检查失败会自动回滚到上一版 `.output`。
 
 ## 11. 更新诗词数据库
 
