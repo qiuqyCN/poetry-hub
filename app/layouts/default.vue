@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Search } from '@lucide/vue'
+import { Search } from '@lucide/vue'
 
 const { t, locale, locales } = useI18n()
 const localePath = useLocalePath()
@@ -90,19 +90,16 @@ function switchLang(event: Event) {
             <span class="hidden sm:inline">{{ t('nav.search') }}</span>
           </NuxtLink>
 
-          <div class="relative">
-            <select
-              :value="locale"
-              :aria-label="t('lang.label')"
-              class="cursor-pointer appearance-none rounded-full border border-border/80 bg-card/70 py-1.5 pl-3 pr-7 font-sans text-xs whitespace-nowrap text-foreground/80 outline-none transition-colors hover:border-primary/40 focus:border-primary/40"
-              @change="switchLang"
-            >
-              <option v-for="item in locales" :key="String(item.code)" :value="String(item.code)">
-                {{ item.name }}
-              </option>
-            </select>
-            <ChevronDown class="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
-          </div>
+          <select
+            :value="locale"
+            :aria-label="t('lang.label')"
+            class="cursor-pointer rounded-full border border-border/80 bg-card/70 py-1.5 pl-3 pr-8 font-sans text-xs whitespace-nowrap text-foreground/80 outline-none transition-colors hover:border-primary/40 focus:border-primary/40"
+            @change="switchLang"
+          >
+            <option v-for="item in locales" :key="String(item.code)" :value="String(item.code)">
+              {{ item.name }}
+            </option>
+          </select>
 
           <NuxtLink
             v-if="user"
