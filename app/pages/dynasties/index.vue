@@ -9,6 +9,10 @@ usePageSeo({
   title: () => t('dynasties.seoTitle'),
   description: () => t('dynasties.seoDescription'),
   path: '/dynasties',
+  breadcrumbs: () => [
+    { name: t('nav.home'), path: '/' },
+    { name: t('nav.dynasties'), path: '/dynasties' },
+  ],
 })
 
 const { data, status, error, refresh } = await useAsyncData(

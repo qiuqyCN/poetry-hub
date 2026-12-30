@@ -623,6 +623,22 @@ export function getAuthorDetail(lang: PoetryLang, id: number): AuthorDetailRespo
   }
 }
 
+/** 获取诗词总数（用于 sitemap 分片） */
+export function getPoemSitemapCount(lang: PoetryLang): number {
+  const s = tableSuffix(lang)
+  const row = getPoetryDb().prepare(`SELECT COUNT(*) AS c FROM poems_${s}`).get() as unknown as { c: number }
+  return Number(row.c)
+}
+
+/** 按 id 顺序分页获取诗词 id（用于 sitemap 分片） */
+export function listPoemIdsForSitemap(lang: PoetryLang, offset: number, limit: number): number[] {
+  const s = tableSuffix(lang)
+  const rows = getPoetryDb()
+    .prepare(`SELECT id FROM poems_${s} ORDER BY id LIMIT ? OFFSET ?`)
+    .all(limit, offset) as unknown as { id: number }[]
+  return rows.map(row => Number(row.id))
+}
+
 /** 获取可用于 sitemap 的全部作者（按 id 排序） */
 export function listAllAuthorsForSitemap(lang: PoetryLang): { id: number; name: string }[] {
   const s = tableSuffix(lang)

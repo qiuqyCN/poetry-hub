@@ -132,6 +132,13 @@ usePageSeo({
       })
     : t('dynasties.seoItemDescriptionFallback'),
   path: () => route.fullPath,
+  breadcrumbs: () => currentDynasty.value
+    ? [
+        { name: t('nav.home'), path: '/' },
+        { name: t('nav.dynasties'), path: '/dynasties' },
+        { name: currentDynasty.value.name, path: `/dynasties/${currentDynasty.value.id}` },
+      ]
+    : [],
   jsonLd: () => currentDynasty.value
     ? {
         '@context': 'https://schema.org',

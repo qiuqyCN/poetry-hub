@@ -93,6 +93,15 @@ export function poetryDbExists() {
   return existsSync(resolvePoetryDbPath())
 }
 
+/** 诗词库文件的最后修改时间，用于 sitemap 的 lastmod */
+export function getPoetryDbLastmod() {
+  try {
+    return statSync(resolvePoetryDbPath()).mtime.toISOString()
+  } catch {
+    return undefined
+  }
+}
+
 /** 诗词列表通用查询字段与表连接 */
 export function poemFromClause(lang: PoetryLang) {
   const s = tableSuffix(lang)

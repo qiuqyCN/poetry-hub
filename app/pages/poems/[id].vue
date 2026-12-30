@@ -51,6 +51,15 @@ usePageSeo({
   },
   path: () => route.fullPath,
   type: 'article',
+  breadcrumbs: () => {
+    const item = poem.value
+    if (!item) return []
+    return [
+      { name: t('nav.home'), path: '/' },
+      { name: t('nav.poems'), path: '/poems' },
+      { name: item.title, path: poemPath(item) },
+    ]
+  },
   jsonLd: () => {
     const item = poem.value
     if (!item) return null

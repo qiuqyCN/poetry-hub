@@ -10,6 +10,10 @@ usePageSeo({
   title: () => t('poems.seoTitle'),
   description: () => t('poems.seoDescription'),
   path: '/poems',
+  breadcrumbs: () => [
+    { name: t('nav.home'), path: '/' },
+    { name: t('nav.poems'), path: '/poems' },
+  ],
 })
 
 const PAGE_SIZE = 24

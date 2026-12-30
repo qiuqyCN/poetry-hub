@@ -3,6 +3,11 @@ import { toValue } from 'vue'
 
 const DEFAULT_IMAGE = '/og-image.png'
 
+export interface BreadcrumbItem {
+  name: string
+  path: string
+}
+
 interface PageSeoOptions {
   title?: MaybeRefOrGetter<string>
   description?: MaybeRefOrGetter<string>
@@ -11,6 +16,7 @@ interface PageSeoOptions {
   image?: MaybeRefOrGetter<string>
   noindex?: MaybeRefOrGetter<boolean>
   jsonLd?: MaybeRefOrGetter<Record<string, unknown> | null | undefined>
+  breadcrumbs?: MaybeRefOrGetter<BreadcrumbItem[] | null | undefined>
 }
 
 /** 站点对外公开地址（服务端来自 PUBLIC_SITE_URL / NUXT_PUBLIC_SITE_URL） */
@@ -86,9 +92,30 @@ export function usePageSeo(options: PageSeoOptions = {}) {
 
   const jsonLdText = computed(() => {
     const data = toValue(options.jsonLd)
-    if (!data) return ''
+    const crumbs = noindex.value ? [] : (toValue(options.breadcrumbs) ?? [])
+    const breadcrumbData = crumbs.length
+      ? {
+          '@type': 'BreadcrumbList',
+          itemListElement: crumbs.map((item, index) => ({
+            '@type': 'ListItem',
+            position: index + 1,
+            name: item.name,
+            item: `${siteUrl.value}${withLocalePrefix(stripLocalePrefix(item.path), isHant.value)}`,
+          })),
+        }
+      : null
+    if (!data && !breadcrumbData) return ''
+    let payload: unknown = data
+    if (breadcrumbData) {
+      if (!data) {
+        payload = { '@context': 'https://schema.org', ...breadcrumbData }
+      } else {
+        const { '@context': _context, ...rest } = data
+        payload = { '@context': 'https://schema.org', '@graph': [rest, breadcrumbData] }
+      }
+    }
     // 防止内容中出现 </script> 截断标签
-    return JSON.stringify(data).replace(/</g, '\\u003c')
+    return JSON.stringify(payload).replace(/</g, '\\u003c')
   })
 
   useHead(() => {

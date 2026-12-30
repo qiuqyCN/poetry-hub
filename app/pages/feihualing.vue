@@ -77,6 +77,10 @@ usePageSeo({
   title: () => t('feihualing.seoTitle'),
   description: () => t('feihualing.seoDescription'),
   path: () => route.fullPath,
+  breadcrumbs: () => [
+    { name: t('nav.home'), path: '/' },
+    { name: t('nav.feihualing'), path: '/feihualing' },
+  ],
 })
 
 // 切换语言后按 id 重取同一首诗在当前语言库中的版本

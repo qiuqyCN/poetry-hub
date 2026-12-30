@@ -61,6 +61,10 @@ usePageSeo({
   description: () => t('authors.seoDescription'),
   path: () => route.fullPath,
   noindex: () => Boolean(q.value),
+  breadcrumbs: () => [
+    { name: t('nav.home'), path: '/' },
+    { name: t('nav.authors'), path: '/authors' },
+  ],
 })
 
 const nameInput = ref(q.value)

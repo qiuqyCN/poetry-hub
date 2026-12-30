@@ -54,6 +54,15 @@ usePageSeo({
   },
   path: () => route.fullPath,
   type: 'profile',
+  breadcrumbs: () => {
+    const item = author.value
+    if (!item) return []
+    return [
+      { name: t('nav.home'), path: '/' },
+      { name: t('nav.authors'), path: '/authors' },
+      { name: item.name, path: `/authors/${item.id}` },
+    ]
+  },
   jsonLd: () => {
     const item = author.value
     if (!item) return null

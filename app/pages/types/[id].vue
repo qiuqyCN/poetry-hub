@@ -113,6 +113,13 @@ usePageSeo({
       })
     : t('types.seoItemDescriptionFallback'),
   path: () => route.fullPath,
+  breadcrumbs: () => currentType.value
+    ? [
+        { name: t('nav.home'), path: '/' },
+        { name: t('nav.types'), path: '/types' },
+        { name: currentType.value.name, path: `/types/${currentType.value.id}` },
+      ]
+    : [],
   jsonLd: () => currentType.value
     ? {
         '@context': 'https://schema.org',
