@@ -272,33 +272,7 @@ sudo systemctl start poetry-hub
 
 ### GitHub Actions 自动部署
 
-仓库已提供 `.github/workflows/deploy.yml`，每次 push 到 `master` 或手动触发时，会在 GitHub Actions 构建 `.output` 并通过 SSH 发布到服务器。
-
-当前工作流参数：
-
-- 服务器登录用户：`root`
-- 部署目录：`/www/wwwroot/poetry-hub`
-- systemd 服务名：`poetry-hub`
-- 线上域名：`https://shichi.qiuyun.dev`
-- 只替换 `.output`，服务器上的 `data/` 与 `.env` 不会被覆盖
-
-需要在 GitHub 仓库的 Settings → Secrets and variables → Actions 中添加：
-
-| Secret | 说明 |
-| --- | --- |
-| `SSH_HOST` | 服务器 IP 或域名 |
-| `SSH_PRIVATE_KEY` | 服务器 `root` 的 SSH 私钥 |
-| `SSH_PORT` | 可选，SSH 端口，默认 22 |
-| `PUBLIC_SITE_URL`（Variable，可选） | 覆盖默认的 `https://shichi.qiuyun.dev` |
-
-服务器一次性准备：
-
-1. 确认已安装 `rsync`：`sudo apt install -y rsync`
-2. 确认 `/www/wwwroot/poetry-hub/.env` 已配置，`data/poetry.db` 与 `data/app.db` 已存在
-3. 确认 `systemctl status poetry-hub` 可正常启动
-4. 把对应的 SSH 公钥加入 `/root/.ssh/authorized_keys`
-
-部署流程会在上传到 `.output-next` 后停止服务、替换 `.output`、启动服务并访问本机首页做健康检查；检查失败会自动回滚到上一版 `.output`。
+如果希望 push 到 `master` 后由 GitHub Actions 自动构建并发布到服务器，请查看独立文档：[GitHub Actions 自动部署指南](./deploy-github-actions.md)。工作流会替换服务器上的 `.output` 并重启 `poetry-hub`，不会覆盖 `.env` 与 `data/` 数据库。
 
 ## 11. 更新诗词数据库
 
