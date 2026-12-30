@@ -7,7 +7,9 @@ import { useDb } from './db'
 const DEFAULT_BASE_URL = 'https://api.deepseek.com'
 const DEFAULT_MODEL = 'deepseek-chat'
 const DEFAULT_TIMEOUT_MS = 45_000
-const DEFAULT_DAILY_LIMIT = 300
+const DEFAULT_GUEST_LIMIT = 3
+const DEFAULT_USER_LIMIT = 10
+const DEFAULT_DAILY_LIMIT = 200
 
 const INSIGHT_COLUMNS = 'poem_key, content_hash, title, author, translation, appreciation, annotations_json, model, created_at, updated_at'
 
@@ -56,10 +58,24 @@ export function getInsightConfig(): DeepSeekConfig | null {
   return { apiKey, baseUrl, model, timeoutMs }
 }
 
+function positiveIntEnv(name: string, fallback: number) {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
+}
+
+/** 游客每 IP 每小时生成上限 */
+export function getGuestInsightLimit() {
+  return positiveIntEnv('INSIGHT_GUEST_LIMIT', DEFAULT_GUEST_LIMIT)
+}
+
+/** 登录用户每账号每小时生成上限 */
+export function getUserInsightLimit() {
+  return positiveIntEnv('INSIGHT_USER_LIMIT', DEFAULT_USER_LIMIT)
+}
+
 /** 全局每日（24 小时滚动）生成上限，兜底防止费用失控 */
 export function getDailyInsightLimit() {
-  const value = Number(process.env.INSIGHT_DAILY_LIMIT)
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : DEFAULT_DAILY_LIMIT
+  return positiveIntEnv('INSIGHT_DAILY_LIMIT', DEFAULT_DAILY_LIMIT)
 }
 
 function parseAnnotations(raw: string): InsightAnnotation[] {

@@ -15,9 +15,15 @@ export interface PoemInsight {
   updatedAt: number
 }
 
+export interface InsightLimits {
+  guestPerHour: number
+  userPerHour: number
+}
+
 export interface InsightState {
   enabled: boolean
   insight: PoemInsight | null
+  limits: InsightLimits
 }
 
 export interface InsightStateResponse {

@@ -21,7 +21,7 @@ const { data } = await useAsyncData(
   }),
   {
     watch: [requestKey],
-    default: () => ({ data: { enabled: false, insight: null } }),
+    default: () => ({ data: { enabled: false, insight: null, limits: { guestPerHour: 3, userPerHour: 10 } } }),
   },
 )
 
@@ -30,6 +30,7 @@ const visibleInsight = computed(() => {
   return item && item.key === key.value ? item : null
 })
 const enabled = computed(() => Boolean(data.value?.data.enabled))
+const limits = computed(() => data.value?.data.limits ?? { guestPerHour: 3, userPerHour: 10 })
 
 const generating = ref(false)
 const genError = ref('')
@@ -53,7 +54,7 @@ async function generate() {
       body: { poem: props.poem, lang: props.lang },
     })
     if (token !== requestToken || requestKey.value !== targetKey) return
-    data.value = { data: { enabled: true, insight: res.data } }
+    data.value = { data: { enabled: true, insight: res.data, limits: limits.value } }
   } catch (err) {
     if (token !== requestToken || requestKey.value !== targetKey) return
     genError.value = authErrorMessage(err, t('insight.error'))
@@ -142,6 +143,9 @@ async function generate() {
         <template v-else>
           {{ t('insight.unavailable') }}
         </template>
+      </p>
+      <p v-if="enabled" class="mt-1.5 font-sans text-xs leading-6 text-muted-foreground/80">
+        {{ t('insight.quotaHint', { guest: limits.guestPerHour, user: limits.userPerHour }) }}
       </p>
 
       <div class="mt-4 flex flex-wrap items-center gap-3">

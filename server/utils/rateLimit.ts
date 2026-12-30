@@ -9,7 +9,7 @@ interface Bucket {
 const buckets = new Map<string, Bucket>()
 
 /** 按操作类型 + 身份标识的简易内存限流 */
-export function enforceRateLimitFor(identity: string, action: string, limit = 10, windowMs = 60_000) {
+export function enforceRateLimitFor(identity: string, action: string, limit = 10, windowMs = 60_000, message = '操作过于频繁，请稍后再试') {
   const key = `${action}:${identity || 'local'}`
   const now = Date.now()
   const entry = buckets.get(key)
@@ -28,14 +28,14 @@ export function enforceRateLimitFor(identity: string, action: string, limit = 10
   if (entry.count > limit) {
     throw createError({
       statusCode: 429,
-      statusMessage: '操作过于频繁，请稍后再试',
-      message: '操作过于频繁，请稍后再试',
+      statusMessage: message,
+      message,
     })
   }
 }
 
 /** 按操作类型 + IP 的简易内存限流，防止登录、注册、找回密码被暴力尝试 */
-export function enforceRateLimit(event: H3Event, action: string, limit = 10, windowMs = 60_000) {
+export function enforceRateLimit(event: H3Event, action: string, limit = 10, windowMs = 60_000, message?: string) {
   const ip = getRequestIP(event, { xForwardedFor: true }) || 'local'
-  enforceRateLimitFor(ip, action, limit, windowMs)
+  enforceRateLimitFor(ip, action, limit, windowMs, message)
 }

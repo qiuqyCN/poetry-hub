@@ -1,7 +1,7 @@
 import type { InsightResponse } from '#shared/types/insight'
 import type { Poem, PoetryLang } from '#shared/types/poetry'
 import { createError, isError } from 'h3'
-import { findInsight, generateInsight, getDailyInsightLimit, getInflightInsight, getInsightConfig } from '../../utils/insight'
+import { findInsight, generateInsight, getDailyInsightLimit, getGuestInsightLimit, getInflightInsight, getInsightConfig, getUserInsightLimit } from '../../utils/insight'
 import { localizeInsight } from '../../utils/insightConvert'
 import { normalizePoetryLang } from '../../utils/poemDb'
 import { getPoemById } from '../../utils/poemRepository'
@@ -9,9 +9,6 @@ import { getPoemById } from '../../utils/poemRepository'
 const MAX_POEM_CHARS = 4000
 const HOUR_MS = 60 * 60_000
 const DAY_MS = 24 * HOUR_MS
-// 游客按 IP 每小时 3 次，登录用户按账号每小时 20 次
-const GUEST_LIMIT = 3
-const USER_LIMIT = 20
 
 /** 赏析生成与缓存统一使用本地库简体原文，避免简繁正文不同导致缓存哈希不一致 */
 function canonicalPoem(poem: Poem): Poem {
@@ -53,12 +50,38 @@ export default defineEventHandler(async (event): Promise<InsightResponse> => {
   if (!pending) {
     // 游客按 IP 限额，登录用户按账号限额，另加全局每日保护上限
     const user = getSessionUser(event)
+    const guestLimit = getGuestInsightLimit()
+    const userLimit = getUserInsightLimit()
+    const dailyLimit = getDailyInsightLimit()
+    const hourlyHint = lang === 'zh-Hant' ? '每小時' : '每小时'
     if (user) {
-      enforceRateLimitFor(`user:${user.id}`, 'insight', USER_LIMIT, HOUR_MS)
+      enforceRateLimitFor(
+        `user:${user.id}`,
+        'insight',
+        userLimit,
+        HOUR_MS,
+        lang === 'zh-Hant'
+          ? `登錄用戶${hourlyHint}可免費生成 ${userLimit} 次，請稍後再試`
+          : `登录用户${hourlyHint}可免费生成 ${userLimit} 次，请稍后再试`,
+      )
     } else {
-      enforceRateLimit(event, 'insight', GUEST_LIMIT, HOUR_MS)
+      enforceRateLimit(
+        event,
+        'insight',
+        guestLimit,
+        HOUR_MS,
+        lang === 'zh-Hant'
+          ? `匿名用戶${hourlyHint}可免費生成 ${guestLimit} 次；登錄後每小時可免費生成 ${userLimit} 次，請稍後再試`
+          : `匿名用户${hourlyHint}可免费生成 ${guestLimit} 次；登录后每小时可免费生成 ${userLimit} 次，请稍后再试`,
+      )
     }
-    enforceRateLimitFor('global', 'insight', getDailyInsightLimit(), DAY_MS)
+    enforceRateLimitFor(
+      'global',
+      'insight',
+      dailyLimit,
+      DAY_MS,
+      lang === 'zh-Hant' ? '今日全站免費生成額度已用完，請稍後再試' : '今日全站免费生成额度已用完，请稍后再试',
+    )
   }
 
   try {

@@ -1,5 +1,5 @@
 import type { InsightStateResponse } from '#shared/types/insight'
-import { findInsightByKey, getInsightConfig } from '../../utils/insight'
+import { findInsightByKey, getGuestInsightLimit, getInsightConfig, getUserInsightLimit } from '../../utils/insight'
 import { localizeInsight } from '../../utils/insightConvert'
 import { normalizePoetryLang } from '../../utils/poemDb'
 
@@ -15,6 +15,10 @@ export default defineEventHandler((event): InsightStateResponse => {
     data: {
       enabled: Boolean(getInsightConfig()),
       insight,
+      limits: {
+        guestPerHour: getGuestInsightLimit(),
+        userPerHour: getUserInsightLimit(),
+      },
     },
   }
 })
