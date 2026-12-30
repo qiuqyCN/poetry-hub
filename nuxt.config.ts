@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['shadcn-nuxt'],
+  modules: ['shadcn-nuxt', '@nuxtjs/i18n'],
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   css: ['~/assets/css/tailwind.css'],
@@ -11,17 +11,45 @@ export default defineNuxtConfig({
       tailwindcss(),
     ],
   },
+  runtimeConfig: {
+    public: {
+      // 站点公开地址，用于 canonical、分享链接与结构化数据；生产可通过 NUXT_PUBLIC_SITE_URL 覆盖
+      siteUrl: process.env.PUBLIC_SITE_URL || 'http://localhost:3000',
+    },
+  },
+  i18n: {
+    locales: [
+      { code: 'zh-Hans', language: 'zh-CN', name: '简体中文', file: 'zh-Hans.json' },
+      { code: 'zh-Hant', language: 'zh-TW', name: '繁體中文', file: 'zh-Hant.json' },
+    ],
+    defaultLocale: 'zh-Hans',
+    strategy: 'prefix_except_default',
+    langDir: 'locales',
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'poetry-lang',
+      redirectOn: 'root',
+    },
+  },
   app: {
     head: {
       htmlAttrs: { lang: 'zh-CN' },
       title: '诗词文库',
       titleTemplate: '%s · 诗词文库',
+      link: [
+        { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
+        { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png' },
+        { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
+        { rel: 'manifest', href: '/site.webmanifest' },
+      ],
       meta: [
         {
           name: 'description',
-          content: '收录三十四万首中国古典诗词，可按朝代、体裁、作者浏览，支持全文检索与飞花令。',
+          content: '诗词文库收录三十四万首中国古典诗词，可按朝代、体裁、作者浏览，支持全文检索、飞花令与 AI 译文赏析。',
         },
-        { name: 'theme-color', content: '#f7f4ed' },
+        { name: 'theme-color', content: '#f3eee3' },
       ],
     },
   },

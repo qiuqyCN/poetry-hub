@@ -1,192 +1,238 @@
 <script setup lang="ts">
 import type { Poem, PoemResponse } from '#shared/types/poetry'
-import { ArrowRight, RefreshCw, Shuffle } from '@lucide/vue'
+import { RefreshCw, Search } from '@lucide/vue'
 import { poemPath } from '#shared/utils/poem'
 
-useHead({ title: '飞花令' })
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang, isHant } = usePoetryLang()
 
-const hotChars = ['春', '月', '风', '花', '雪', '山', '水', '云', '酒', '夜']
+const hotChars = computed(() => (isHant.value
+  ? ['月', '花', '春', '風', '雪', '山', '水', '雲', '酒', '夢']
+  : ['月', '花', '春', '风', '雪', '山', '水', '云', '酒', '梦']))
 
-const { data: initial } = await useFetch<PoemResponse>('/api/poetry/random', {
-  key: 'feihualing-initial',
-  query: { char: '月' },
-})
+function validChar(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const chars = Array.from(value.trim())
+  return chars.length === 1 ? chars[0]! : ''
+}
 
-const input = ref('')
-const char = ref('月')
-const poem = ref<Poem | null>(initial.value?.data ?? null)
+const initialChar = validChar(route.query.char) || '月'
+const charInput = ref(initialChar)
+const activeChar = ref(initialChar)
+const poem = ref<Poem | null>(null)
 const loading = ref(false)
-const errorMessage = ref('')
+const initialLoaded = ref(false)
+const errorText = ref('')
 
-async function draw(value: string) {
-  const target = value.trim().slice(0, 1)
-  if (!target || loading.value) return
-  if (!/^[\u4e00-\u9fff]$/.test(target)) {
-    errorMessage.value = '请输入一个汉字'
+async function drawChar(char: string, updateUrl = true) {
+  const value = Array.from(char.trim())
+  if (value.length !== 1) {
+    errorText.value = t('feihualing.errorChar')
     return
   }
-  char.value = target
+  const target = value[0]!
   loading.value = true
-  errorMessage.value = ''
+  errorText.value = ''
+  activeChar.value = target
+  charInput.value = target
+  if (updateUrl) {
+    void router.replace({ path: localePath('/feihualing'), query: { char: target } })
+  }
   try {
-    const result = await $fetch<PoemResponse>('/api/poetry/random', { query: { char: target } })
+    const result = await $fetch<PoemResponse>('/api/poetry/random', {
+      query: { char: target, lang: lang.value },
+    })
+    poem.value = result.data
+  } catch (err) {
+    poem.value = null
+    const statusCode = (err as { statusCode?: number; status?: number })?.statusCode
+      ?? (err as { status?: number })?.status
+    if (statusCode === 404) {
+      errorText.value = t('feihualing.errorEmpty', { char: target })
+    } else {
+      errorText.value = t('common.loadError')
+    }
+  } finally {
+    loading.value = false
+    initialLoaded.value = true
+  }
+}
+
+function submitChar() {
+  void drawChar(charInput.value)
+}
+
+function redraw() {
+  void drawChar(activeChar.value, false)
+}
+
+function chooseHot(char: string) {
+  void drawChar(char)
+}
+
+usePageSeo({
+  title: () => t('feihualing.seoTitle'),
+  description: () => t('feihualing.seoDescription'),
+  path: () => route.fullPath,
+})
+
+// 切换语言后按 id 重取同一首诗在当前语言库中的版本
+watch(lang, async () => {
+  if (!initialLoaded.value) return
+  const current = poem.value
+  if (!current) {
+    await drawChar(activeChar.value, false)
+    return
+  }
+  loading.value = true
+  errorText.value = ''
+  try {
+    const result = await $fetch<PoemResponse>(`/api/poetry/poems/${current.id}`, {
+      query: { lang: lang.value },
+    })
     poem.value = result.data
   } catch {
-    errorMessage.value = `没有抽到含「${target}」的诗，换一个字试试`
+    await drawChar(activeChar.value, false)
   } finally {
     loading.value = false
   }
-}
+})
 
-function submit() {
-  const value = input.value.trim()
-  if (!value) return
-  input.value = ''
-  void draw(value)
-}
+await drawChar(initialChar, false)
 
-const lines = computed(() => (poem.value?.content ?? []).map(line => line.split(char.value)))
+const lineParts = computed(() => {
+  const char = activeChar.value
+  if (!poem.value) return []
+  return poem.value.content.map((line) => {
+    if (!char) return [{ text: line, hit: false }]
+    const pieces = line.split(char)
+    const parts: { text: string; hit: boolean }[] = []
+    pieces.forEach((piece, index) => {
+      if (piece) parts.push({ text: piece, hit: false })
+      if (index < pieces.length - 1) parts.push({ text: char, hit: true })
+    })
+    return parts
+  })
+})
 </script>
 
 <template>
   <div class="mx-auto max-w-3xl">
     <header class="text-center">
       <p class="eyebrow">
-        Feihualing
+        {{ t('feihualing.eyebrow') }}
       </p>
-      <h1 class="mt-3 font-serif text-3xl font-semibold tracking-[0.16em] text-foreground md:text-[2.5rem]">
-        飞花令
+      <h1 class="mt-4 font-serif text-3xl font-semibold tracking-[0.16em] text-foreground md:text-[2.75rem]">
+        {{ t('feihualing.title') }}
       </h1>
-      <p class="mt-3 font-sans text-sm text-muted-foreground">
-        输入一个字，从三十四万首诗词中，抽一首含此字的作品
+      <p class="mx-auto mt-4 max-w-lg font-sans text-sm leading-7 text-muted-foreground">
+        {{ t('feihualing.subtitle') }}
       </p>
     </header>
 
-    <!-- 令台 -->
-    <section class="relative mt-9 overflow-hidden rounded-3xl border border-border/80 bg-card/70 px-5 py-8 text-center shadow-paper md:px-10 md:py-10">
-      <div class="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full border border-primary/10" />
-      <div class="pointer-events-none absolute -right-10 -bottom-24 h-64 w-64 rounded-full border border-pine/10" />
-
-      <div class="relative flex flex-col items-center">
-        <p class="font-sans text-[11px] tracking-[0.3em] text-muted-foreground">
-          令 字
-        </p>
-
-        <div class="relative mt-5 flex h-24 w-24 items-center justify-center">
-          <span class="absolute -inset-2 rounded-full border border-dashed border-primary/20" />
-          <span class="absolute inset-0 rounded-full border border-primary/25" />
-          <span class="flex h-[68px] w-[68px] items-center justify-center rounded-full bg-primary font-serif text-[32px] font-semibold leading-none text-primary-foreground shadow-[0_12px_28px_-14px_rgba(130,40,25,0.8)]">
-            {{ char }}
-          </span>
-        </div>
-
-        <form
-          class="mt-7 flex w-full max-w-md items-center gap-2 rounded-full border border-border bg-background p-1.5 pl-5 transition-all focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10"
-          @submit.prevent="submit"
+    <form
+      class="mx-auto mt-8 flex max-w-xl flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/80 bg-card/70 p-4 md:p-5"
+      @submit.prevent="submitChar"
+    >
+      <span class="font-serif text-sm tracking-[0.2em] text-muted-foreground">{{ t('feihualing.charLabel') }}</span>
+      <div class="relative w-28">
+        <Search class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+        <input
+          v-model="charInput"
+          type="text"
+          maxlength="2"
+          :placeholder="t('feihualing.placeholder')"
+          class="h-10 w-full rounded-full border border-border bg-background/80 pl-8 pr-2 text-center font-serif text-lg tracking-[0.2em] text-foreground outline-none transition-colors placeholder:font-sans placeholder:text-xs placeholder:tracking-normal placeholder:text-muted-foreground/55 focus:border-primary/45"
         >
-          <input
-            v-model="input"
-            type="text"
-            maxlength="1"
-            placeholder="输入一个汉字"
-            class="min-w-0 flex-1 bg-transparent py-2 font-serif text-base text-foreground outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted-foreground/65"
-          >
-          <button
-            type="submit"
-            class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2 font-sans text-sm font-medium text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
-            :disabled="loading"
-          >
-            <Shuffle class="h-3.5 w-3.5" />
-            抽诗
-          </button>
-        </form>
-
-        <p v-if="errorMessage" class="mt-3 font-sans text-xs text-primary">
-          {{ errorMessage }}
-        </p>
-
-        <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
-          <span class="mr-1 font-sans text-[11px] tracking-[0.16em] text-muted-foreground/70">常用字</span>
-          <button
-            v-for="item in hotChars"
-            :key="item"
-            type="button"
-            class="flex h-9 w-9 items-center justify-center rounded-full border font-serif text-[15px] transition-all duration-300"
-            :class="item === char
-              ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-              : 'border-border bg-background text-foreground/75 hover:-translate-y-0.5 hover:border-primary/40 hover:text-primary'"
-            @click="draw(item)"
-          >
-            {{ item }}
-          </button>
-        </div>
       </div>
-    </section>
-
-    <!-- 诗笺 -->
-    <div class="mt-6">
-      <div v-if="loading" class="rounded-2xl border border-border/80 bg-card px-6 py-12 shadow-paper">
-        <PoetryPoemCardSkeleton class="border-0 px-0 shadow-none" />
-      </div>
-
-      <article
-        v-else-if="poem"
-        class="relative overflow-hidden rounded-2xl border border-border bg-card px-6 py-10 shadow-paper md:px-14 md:py-12"
+      <button
+        type="submit"
+        class="h-10 rounded-full bg-primary px-6 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
+        :disabled="loading"
       >
-        <span class="pointer-events-none absolute inset-3 rounded-xl border border-border/50" />
-        <span class="pointer-events-none absolute left-6 top-6 h-4 w-4 border-l border-t border-primary/40" />
-        <span class="pointer-events-none absolute bottom-6 right-6 h-4 w-4 border-b border-r border-primary/40" />
+        {{ t('feihualing.button') }}
+      </button>
 
-        <div class="relative text-center">
-          <p class="eyebrow text-primary/75">
-            含「{{ char }}」 · {{ poem.type?.name ?? '诗词' }}
-          </p>
-          <h2 class="mt-3 font-serif text-2xl font-semibold tracking-[0.1em] text-foreground">
-            {{ poem.title }}
-          </h2>
-          <p class="mt-2 font-sans text-xs tracking-[0.16em] text-muted-foreground">
-            {{ poem.author?.name ?? '佚名' }}
-            <template v-if="poem.dynasty?.name"> · {{ poem.dynasty.name }}</template>
-          </p>
+      <div class="flex w-full flex-wrap items-center justify-center gap-1.5 border-t border-border/60 pt-3 font-sans text-xs">
+        <span class="mr-1 text-muted-foreground">{{ t('feihualing.hotLabel') }}</span>
+        <button
+          v-for="char in hotChars"
+          :key="char"
+          type="button"
+          class="flex h-7 w-7 items-center justify-center rounded-full border transition-colors"
+          :class="activeChar === char
+            ? 'border-primary/45 bg-accent/60 text-primary'
+            : 'border-border/80 bg-background/60 text-foreground/75 hover:border-primary/40 hover:text-primary'"
+          @click="chooseHot(char)"
+        >
+          {{ char }}
+        </button>
+      </div>
+    </form>
 
-          <div class="mx-auto my-6 flex max-w-xs items-center gap-2">
-            <span class="h-px flex-1 bg-border" />
-            <span class="h-1 w-1 rotate-45 bg-primary/50" />
-            <span class="h-px flex-1 bg-border" />
-          </div>
+    <p v-if="errorText" class="mt-5 rounded-xl border border-border bg-card/70 px-4 py-3 text-center font-sans text-sm text-muted-foreground">
+      {{ errorText }}
+    </p>
 
-          <div class="space-y-2.5 font-serif text-[17px] leading-9 tracking-[0.04em] text-foreground/90 md:text-lg md:leading-10">
-            <p v-for="(parts, index) in lines" :key="index" class="break-words">
-              <template v-for="(part, partIndex) in parts" :key="partIndex">{{ part }}<span v-if="partIndex < parts.length - 1" class="mx-px font-semibold text-primary underline decoration-primary/40 decoration-2 underline-offset-[5px]">{{ char }}</span></template>
-            </p>
-          </div>
-
-          <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              class="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-5 py-2 font-sans text-sm text-foreground/80 transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="loading"
-              @click="draw(char)"
-            >
-              <RefreshCw class="h-3.5 w-3.5" :class="loading ? 'animate-spin' : ''" />
-              再换一首
-            </button>
-            <NuxtLink
-              :to="poemPath(poem)"
-              class="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep"
-            >
-              查看全诗
-              <ArrowRight class="h-3.5 w-3.5" />
-            </NuxtLink>
-          </div>
-        </div>
-      </article>
-
-      <PoetryEmptyState
-        v-else
-        title="还没有抽到诗"
-        description="换一个字再试试"
-      />
+    <div v-if="loading && !poem" class="mt-8 flex items-center justify-center gap-3 rounded-2xl border border-border bg-card/60 px-6 py-16 font-sans text-sm text-muted-foreground">
+      <RefreshCw class="h-4 w-4 animate-spin text-primary" />
+      {{ t('common.loading') }}
     </div>
+
+    <PoetryEmptyState
+      v-else-if="!poem && !errorText"
+      class="mt-8"
+      :title="t('feihualing.emptyTitle')"
+      :description="t('feihualing.emptyDesc')"
+    />
+
+    <article v-else-if="poem" class="relative mt-8 overflow-hidden rounded-2xl border border-border bg-card px-6 py-8 shadow-paper md:px-12 md:py-10">
+      <span class="pointer-events-none absolute inset-3 rounded-xl border border-border/50" />
+
+      <div class="relative flex flex-wrap items-center justify-between gap-2">
+        <p class="eyebrow">
+          {{ t('feihualing.contains', { char: activeChar, type: poem.type?.name ?? t('feihualing.poemFallback') }) }}
+        </p>
+        <p class="font-sans text-xs text-muted-foreground">
+          {{ poem.author?.name ?? t('common.unknownAuthor') }}
+          <template v-if="poem.dynasty?.name"> · {{ poem.dynasty.name }}</template>
+        </p>
+      </div>
+
+      <h2 class="relative mt-4 text-center font-serif text-2xl font-semibold tracking-[0.12em] text-foreground md:text-[2rem]">
+        {{ poem.title }}
+      </h2>
+
+      <div class="relative mt-7 space-y-2.5 text-center font-serif text-[17px] leading-9 tracking-[0.05em] text-foreground/90 md:text-lg md:leading-10">
+        <p v-for="(parts, index) in lineParts" :key="index" class="break-words">
+          <span
+            v-for="(part, partIndex) in parts"
+            :key="partIndex"
+            :class="part.hit ? 'font-semibold text-primary' : ''"
+          >{{ part.text }}</span>
+        </p>
+      </div>
+
+      <div class="relative mt-8 flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-5 py-2 font-sans text-sm text-foreground/80 transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-50"
+          :disabled="loading"
+          @click="redraw"
+        >
+          <RefreshCw class="h-3.5 w-3.5" :class="loading ? 'animate-spin' : ''" />
+          {{ t('feihualing.drawAgain') }}
+        </button>
+        <NuxtLink
+          :to="localePath(poemPath(poem))"
+          class="inline-flex items-center rounded-full bg-primary px-5 py-2 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep"
+        >
+          {{ t('feihualing.viewPoem') }}
+        </NuxtLink>
+      </div>
+    </article>
   </div>
 </template>

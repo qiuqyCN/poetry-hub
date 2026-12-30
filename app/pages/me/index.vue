@@ -5,7 +5,15 @@ import { formatDate } from '#shared/utils/date'
 
 definePageMeta({ middleware: 'auth' })
 
-useHead({ title: '个人中心' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { dateLocale, formatNumber } = usePoetryLang()
+
+usePageSeo({
+  title: () => t('me.seoTitle'),
+  description: () => t('me.seoDescription'),
+  noindex: true,
+})
 
 const auth = useAuth()
 await auth.load()
@@ -15,32 +23,32 @@ const { data: overview } = await useFetch<OverviewResponse>('/api/me/overview', 
 
 const inputClass = 'mt-2 w-full rounded-xl border border-border bg-background px-4 py-2.5 font-sans text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/55 focus:border-primary/45 focus:ring-2 focus:ring-primary/10'
 
-const avatarChar = computed(() => (user.value?.nickname || user.value?.username || '诗').slice(0, 1))
+const avatarChar = computed(() => (user.value?.nickname || user.value?.username || t('site.sealPoem')).slice(0, 1))
 
 const entries = computed(() => [
   {
-    label: '我的收藏',
-    to: '/me/favorites',
+    label: t('me.favoritesLabel'),
+    to: localePath('/me/favorites'),
     icon: Bookmark,
     count: overview.value?.data.favorites ?? 0,
-    unit: '首',
-    description: '留作常读的诗篇',
+    unit: t('me.poemUnit'),
+    description: t('me.favoritesDesc'),
   },
   {
-    label: '浏览足迹',
-    to: '/me/history',
+    label: t('me.historyLabel'),
+    to: localePath('/me/history'),
     icon: Clock3,
     count: overview.value?.data.histories ?? 0,
-    unit: '首',
-    description: '最近读过的诗词',
+    unit: t('me.poemUnit'),
+    description: t('me.historyDesc'),
   },
   {
-    label: '我的笔记',
-    to: '/me/notes',
+    label: t('me.notesLabel'),
+    to: localePath('/me/notes'),
     icon: PenLine,
     count: overview.value?.data.notes ?? 0,
-    unit: '篇',
-    description: '写下的所感所悟',
+    unit: t('me.noteUnit'),
+    description: t('me.notesDesc'),
   },
 ])
 
@@ -56,7 +64,7 @@ async function saveNickname() {
   profileError.value = ''
   const value = nickname.value.trim()
   if (!value) {
-    profileError.value = '昵称不能为空'
+    profileError.value = t('me.nicknameRequired')
     return
   }
   profilePending.value = true
@@ -69,9 +77,9 @@ async function saveNickname() {
       auth.setUser(res.data as SessionUser)
       nickname.value = res.data.nickname
     }
-    profileMessage.value = '昵称已更新'
+    profileMessage.value = t('me.nicknameUpdated')
   } catch (err) {
-    profileError.value = authErrorMessage(err)
+    profileError.value = authErrorMessage(err, t('auth.fallbackError'))
   } finally {
     profilePending.value = false
   }
@@ -88,15 +96,15 @@ async function savePassword() {
   passwordMessage.value = ''
   passwordError.value = ''
   if (!passwordForm.currentPassword) {
-    passwordError.value = '请输入当前密码'
+    passwordError.value = t('me.currentRequired')
     return
   }
   if (passwordForm.newPassword.length < 8) {
-    passwordError.value = '新密码至少 8 位'
+    passwordError.value = t('me.newPasswordMin')
     return
   }
   if (passwordForm.newPassword !== passwordForm.confirm) {
-    passwordError.value = '两次输入的新密码不一致'
+    passwordError.value = t('me.newPasswordMismatch')
     return
   }
   passwordPending.value = true
@@ -111,9 +119,9 @@ async function savePassword() {
     passwordForm.currentPassword = ''
     passwordForm.newPassword = ''
     passwordForm.confirm = ''
-    passwordMessage.value = '密码已修改，其他设备已退出登录'
+    passwordMessage.value = t('me.passwordUpdated')
   } catch (err) {
-    passwordError.value = authErrorMessage(err)
+    passwordError.value = authErrorMessage(err, t('auth.fallbackError'))
   } finally {
     passwordPending.value = false
   }
@@ -126,7 +134,7 @@ async function handleLogout() {
   loggingOut.value = true
   try {
     await auth.logout()
-    await navigateTo('/')
+    await navigateTo(localePath('/'))
   } finally {
     loggingOut.value = false
   }
@@ -153,7 +161,7 @@ async function handleLogout() {
               @{{ user.username }} · {{ user.email }}
             </p>
             <p class="mt-1 font-sans text-[11px] tracking-[0.12em] text-paper/45">
-              加入于 {{ formatDate(user.createdAt) }}
+              {{ t('me.joined', { date: formatDate(user.createdAt, dateLocale) }) }}
             </p>
           </div>
         </div>
@@ -165,7 +173,7 @@ async function handleLogout() {
           @click="handleLogout"
         >
           <LogOut class="h-3.5 w-3.5" />
-          {{ loggingOut ? '正在退出…' : '退出登录' }}
+          {{ loggingOut ? t('me.loggingOut') : t('me.logout') }}
         </button>
       </div>
     </header>
@@ -187,7 +195,7 @@ async function handleLogout() {
           {{ item.label }}
         </p>
         <p class="mt-1.5 font-sans text-xs text-muted-foreground">
-          <span class="font-serif text-xl font-semibold text-foreground">{{ item.count.toLocaleString('zh-CN') }}</span>
+          <span class="font-serif text-xl font-semibold text-foreground">{{ formatNumber(item.count) }}</span>
           {{ item.unit }} · {{ item.description }}
         </p>
       </NuxtLink>
@@ -198,17 +206,17 @@ async function handleLogout() {
         <div class="flex items-center gap-2.5">
           <span class="h-4 w-1 rounded-full bg-primary" />
           <p class="eyebrow">
-            Profile · 个人资料
+            {{ t('me.profileEyebrow') }}
           </p>
         </div>
         <form class="mt-4" @submit.prevent="saveNickname">
           <label class="block">
-            <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">昵称</span>
+            <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('me.nickname') }}</span>
             <input
               v-model="nickname"
               type="text"
               maxlength="20"
-              placeholder="1-20 个字符"
+              :placeholder="t('me.nicknamePlaceholder')"
               :class="inputClass"
             >
           </label>
@@ -218,7 +226,7 @@ async function handleLogout() {
               class="rounded-full bg-primary px-5 py-2 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
               :disabled="profilePending"
             >
-              {{ profilePending ? '保存中…' : '保存昵称' }}
+              {{ profilePending ? t('me.saving') : t('me.saveNickname') }}
             </button>
             <p v-if="profileMessage" class="font-sans text-xs text-pine">
               {{ profileMessage }}
@@ -234,38 +242,38 @@ async function handleLogout() {
         <div class="flex items-center gap-2.5">
           <span class="h-4 w-1 rounded-full bg-primary" />
           <p class="eyebrow">
-            Security · 修改密码
+            {{ t('me.securityEyebrow') }}
           </p>
         </div>
         <form class="mt-4 space-y-4" @submit.prevent="savePassword">
           <label class="block">
-            <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">当前密码</span>
+            <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('me.currentPassword') }}</span>
             <input
               v-model="passwordForm.currentPassword"
               type="password"
               autocomplete="current-password"
-              placeholder="请输入当前密码"
+              :placeholder="t('me.currentPasswordPlaceholder')"
               :class="inputClass"
             >
           </label>
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="block">
-              <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">新密码</span>
+              <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('me.newPassword') }}</span>
               <input
                 v-model="passwordForm.newPassword"
                 type="password"
                 autocomplete="new-password"
-                placeholder="至少 8 位"
+                :placeholder="t('me.newPasswordPlaceholder')"
                 :class="inputClass"
               >
             </label>
             <label class="block">
-              <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">确认新密码</span>
+              <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('me.confirmNewPassword') }}</span>
               <input
                 v-model="passwordForm.confirm"
                 type="password"
                 autocomplete="new-password"
-                placeholder="再输入一次"
+                :placeholder="t('me.confirmNewPlaceholder')"
                 :class="inputClass"
               >
             </label>
@@ -276,7 +284,7 @@ async function handleLogout() {
               class="rounded-full bg-primary px-5 py-2 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
               :disabled="passwordPending"
             >
-              {{ passwordPending ? '保存中…' : '修改密码' }}
+              {{ passwordPending ? t('me.saving') : t('me.changePassword') }}
             </button>
             <p v-if="passwordMessage" class="font-sans text-xs text-pine">
               {{ passwordMessage }}

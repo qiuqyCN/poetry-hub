@@ -1,5 +1,12 @@
 <script setup lang="ts">
-useHead({ title: '重置密码' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+
+usePageSeo({
+  title: () => t('auth.resetSeoTitle'),
+  description: () => t('auth.resetSeoDescription'),
+  noindex: true,
+})
 
 const route = useRoute()
 
@@ -16,15 +23,15 @@ async function submit() {
   if (pending.value) return
   error.value = ''
   if (!token.value) {
-    error.value = '重置链接无效或已过期'
+    error.value = t('auth.errorToken')
     return
   }
   if (password.value.length < 8) {
-    error.value = '密码至少 8 位'
+    error.value = t('auth.errorPasswordMin')
     return
   }
   if (password.value !== confirm.value) {
-    error.value = '两次输入的密码不一致'
+    error.value = t('auth.errorPasswordMismatch')
     return
   }
   pending.value = true
@@ -35,7 +42,7 @@ async function submit() {
     })
     done.value = true
   } catch (err) {
-    error.value = authErrorMessage(err, '重置失败，请重新获取链接')
+    error.value = authErrorMessage(err, t('auth.errorReset'))
   } finally {
     pending.value = false
   }
@@ -46,8 +53,8 @@ async function submit() {
   <div class="py-2 md:py-8">
     <AuthCard
       kicker="New Password"
-      title="设置新密码"
-      description="设置成功后，原有登录会话将全部失效，请使用新密码重新登录"
+      :title="t('auth.resetTitle')"
+      :description="t('auth.resetDesc')"
     >
       <template v-if="done">
         <div class="text-center">
@@ -55,13 +62,13 @@ async function submit() {
             成
           </span>
           <p class="mt-4 font-sans text-sm leading-7 text-foreground/85">
-            密码已重置，现在可以用新密码登录了。
+            {{ t('auth.resetDone') }}
           </p>
           <NuxtLink
-            to="/login"
+            :to="localePath('/login')"
             class="mt-6 inline-flex rounded-full bg-primary px-6 py-2.5 font-sans text-sm font-medium text-primary-foreground transition-colors hover:bg-vermilion-deep"
           >
-            去登录
+            {{ t('auth.goLogin') }}
           </NuxtLink>
         </div>
       </template>
@@ -69,13 +76,13 @@ async function submit() {
       <template v-else-if="!token">
         <div class="text-center">
           <p class="font-sans text-sm leading-7 text-foreground/85">
-            重置链接无效或已过期，请重新获取。
+            {{ t('auth.resetInvalid') }}
           </p>
           <NuxtLink
-            to="/forgot-password"
+            :to="localePath('/forgot-password')"
             class="mt-6 inline-flex rounded-full bg-primary px-6 py-2.5 font-sans text-sm font-medium text-primary-foreground transition-colors hover:bg-vermilion-deep"
           >
-            重新获取链接
+            {{ t('auth.reacquire') }}
           </NuxtLink>
         </div>
       </template>
@@ -89,23 +96,23 @@ async function submit() {
         </p>
 
         <label class="block">
-          <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">新密码</span>
+          <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('auth.newPassword') }}</span>
           <input
             v-model="password"
             type="password"
             autocomplete="new-password"
-            placeholder="至少 8 位"
+            :placeholder="t('auth.passwordNewPlaceholder')"
             :class="inputClass"
           >
         </label>
 
         <label class="block">
-          <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">确认新密码</span>
+          <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('auth.confirmNewPassword') }}</span>
           <input
             v-model="confirm"
             type="password"
             autocomplete="new-password"
-            placeholder="再输入一次新密码"
+            :placeholder="t('auth.confirmNewPlaceholder')"
             :class="inputClass"
           >
         </label>
@@ -115,13 +122,13 @@ async function submit() {
           class="mt-2 w-full rounded-full bg-primary py-2.5 font-sans text-sm font-medium text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
           :disabled="pending"
         >
-          {{ pending ? '正在保存…' : '确认重置' }}
+          {{ pending ? t('auth.resetSaving') : t('auth.resetButton') }}
         </button>
       </form>
 
       <template #footer>
-        <NuxtLink to="/login" class="text-primary transition-opacity hover:opacity-80">
-          返回登录
+        <NuxtLink :to="localePath('/login')" class="text-primary transition-opacity hover:opacity-80">
+          {{ t('auth.backLogin') }}
         </NuxtLink>
       </template>
     </AuthCard>

@@ -6,7 +6,15 @@ import { poemPath } from '#shared/utils/poem'
 
 definePageMeta({ middleware: 'auth' })
 
-useHead({ title: '我的收藏' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang, dateLocale, formatNumber } = usePoetryLang()
+
+usePageSeo({
+  title: () => t('favorites.seoTitle'),
+  description: () => t('favorites.seoDescription'),
+  noindex: true,
+})
 
 const PAGE_SIZE = 12
 const route = useRoute()
@@ -16,13 +24,17 @@ const page = computed(() => {
   return Math.max(Number(typeof value === 'string' ? value : '') || 1, 1)
 })
 
-const query = computed(() => ({ page: page.value, page_size: PAGE_SIZE }))
+const query = computed(() => ({ page: page.value, page_size: PAGE_SIZE, lang: lang.value }))
 
 const { data, status, error, refresh } = await useFetch<FavoriteListResponse>('/api/me/favorites', {
-  key: 'me-favorites',
+  key: computed(() => `me-favorites:${lang.value}`),
   query,
-  watch: [query],
+  watch: [lang, query],
 })
+
+function poemTo(poem: FavoriteEntry['poem']) {
+  return poem.id ? localePath(poemPath(poem)) : localePath('/poems')
+}
 
 const pendingKey = ref('')
 const actionError = ref('')
@@ -35,14 +47,14 @@ async function remove(entry: FavoriteEntry) {
     await $fetch('/api/me/favorites', { method: 'DELETE', body: { key: entry.key } })
     await refresh()
   } catch (err) {
-    actionError.value = authErrorMessage(err, '取消收藏失败，请稍后再试')
+    actionError.value = authErrorMessage(err, t('favorites.removeError'))
   } finally {
     pendingKey.value = ''
   }
 }
 
 function goPage(next: number) {
-  void navigateTo({ path: '/me/favorites', query: next > 1 ? { page: String(next) } : {} })
+  void navigateTo({ path: localePath('/me/favorites'), query: next > 1 ? { page: String(next) } : {} })
 }
 </script>
 
@@ -52,17 +64,17 @@ function goPage(next: number) {
 
     <header class="mb-7">
       <p class="eyebrow">
-        Favorites
+        {{ t('favorites.eyebrow') }}
       </p>
       <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
         <h1 class="font-serif text-3xl font-semibold tracking-[0.12em] text-foreground md:text-[2.5rem]">
-          我的收藏
+          {{ t('favorites.title') }}
         </h1>
         <p class="pb-1.5 font-sans text-sm text-muted-foreground">
           <template v-if="data">
-            共
-            <span class="font-serif text-base font-medium text-foreground">{{ data.pagination.total.toLocaleString('zh-CN') }}</span>
-            首
+            {{ t('favorites.totalPrefix') }}
+            <span class="font-serif text-base font-medium text-foreground">{{ formatNumber(data.pagination.total) }}</span>
+            {{ t('common.poemUnit') }}
           </template>
         </p>
       </div>
@@ -74,7 +86,7 @@ function goPage(next: number) {
 
     <PoetryErrorState
       v-if="error"
-      :title="error.statusMessage || '没有加载出来'"
+      :title="error.statusMessage || t('common.loadError')"
       @retry="refresh"
     />
 
@@ -84,11 +96,11 @@ function goPage(next: number) {
 
     <PoetryEmptyState
       v-else-if="!data?.data.length"
-      title="还没有收藏的诗词"
-      description="在诗词详情页点击「收藏」，喜欢的诗就会留在这里"
+      :title="t('favorites.emptyTitle')"
+      :description="t('favorites.emptyDesc')"
     >
-      <NuxtLink to="/poems" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
-        去翻诗词
+      <NuxtLink :to="localePath('/poems')" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
+        {{ t('common.goPoems') }}
       </NuxtLink>
     </PoetryEmptyState>
 
@@ -100,12 +112,12 @@ function goPage(next: number) {
           class="group relative flex flex-col rounded-xl border border-border/80 bg-card px-5 py-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lift md:px-6"
         >
           <div class="flex items-start justify-between gap-3">
-            <NuxtLink :to="poemPath(entry.poem)" class="min-w-0">
+            <NuxtLink :to="poemTo(entry.poem)" class="min-w-0">
               <h3 class="font-serif text-[17px] font-semibold leading-6 tracking-[0.03em] text-foreground transition-colors group-hover:text-primary">
                 {{ entry.poem.title }}
               </h3>
               <p class="mt-2 font-sans text-[11px] tracking-[0.18em] text-muted-foreground">
-                {{ entry.poem.author?.name ?? '佚名' }}
+                {{ entry.poem.author?.name ?? t('common.unknownAuthor') }}
                 <template v-if="entry.poem.dynasty?.name"> · {{ entry.poem.dynasty.name }}</template>
               </p>
             </NuxtLink>
@@ -113,8 +125,8 @@ function goPage(next: number) {
               type="button"
               class="shrink-0 rounded-full p-1.5 text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-primary disabled:opacity-50"
               :disabled="pendingKey === entry.key"
-              aria-label="取消收藏"
-              title="取消收藏"
+              :aria-label="t('favorites.removeAria')"
+              :title="t('favorites.removeAria')"
               @click="remove(entry)"
             >
               <Trash2 class="h-4 w-4" />
@@ -128,9 +140,9 @@ function goPage(next: number) {
           </div>
 
           <div class="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-3 font-sans text-[11px] text-muted-foreground">
-            <span>收藏于 {{ formatDate(entry.createdAt) }}</span>
-            <NuxtLink :to="poemPath(entry.poem)" class="inline-flex shrink-0 items-center gap-1 text-primary transition-opacity hover:opacity-80">
-              查看全诗
+            <span>{{ t('favorites.savedAt', { date: formatDate(entry.createdAt, dateLocale) }) }}</span>
+            <NuxtLink :to="poemTo(entry.poem)" class="inline-flex shrink-0 items-center gap-1 text-primary transition-opacity hover:opacity-80">
+              {{ t('favorites.viewPoem') }}
               <ArrowRight class="h-3 w-3" />
             </NuxtLink>
           </div>

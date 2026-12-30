@@ -1,5 +1,6 @@
-import type { Poem } from '#shared/types/poetry'
+import type { Poem, PoetryLang } from '#shared/types/poetry'
 import type { FavoriteEntry, HistoryEntry, NoteEntry } from '#shared/types/user'
+import { getPoemById } from './poemRepository'
 
 export interface FavoriteRow {
   poem_key: string
@@ -25,22 +26,32 @@ function parsePoemJson(json: string): Poem {
   try {
     return JSON.parse(json) as Poem
   } catch {
-    return { title: '未知诗词', content: ['内容暂不可用'], author: null, dynasty: null, type: null }
+    return { id: 0, title: '未知诗词', content: ['内容暂不可用'], author: null, dynasty: null, type: null }
   }
 }
 
-export function mapFavorite(row: FavoriteRow): FavoriteEntry {
-  return { key: row.poem_key, poem: parsePoemJson(row.poem_json), createdAt: row.created_at }
+/** 账号里的诗词快照按当前语言重取正文，简繁切换后同诗同 id 展示对应版本 */
+export function localizePoemSnapshot(poem: Poem, lang: PoetryLang): Poem {
+  if (!poem.id) return poem
+  try {
+    return getPoemById(lang, poem.id) ?? poem
+  } catch {
+    return poem
+  }
 }
 
-export function mapHistory(row: HistoryRow): HistoryEntry {
-  return { key: row.poem_key, poem: parsePoemJson(row.poem_json), viewedAt: row.viewed_at }
+export function mapFavorite(row: FavoriteRow, lang: PoetryLang = 'zh-Hans'): FavoriteEntry {
+  return { key: row.poem_key, poem: localizePoemSnapshot(parsePoemJson(row.poem_json), lang), createdAt: row.created_at }
 }
 
-export function mapNote(row: NoteRow): NoteEntry {
+export function mapHistory(row: HistoryRow, lang: PoetryLang = 'zh-Hans'): HistoryEntry {
+  return { key: row.poem_key, poem: localizePoemSnapshot(parsePoemJson(row.poem_json), lang), viewedAt: row.viewed_at }
+}
+
+export function mapNote(row: NoteRow, lang: PoetryLang = 'zh-Hans'): NoteEntry {
   return {
     key: row.poem_key,
-    poem: parsePoemJson(row.poem_json),
+    poem: localizePoemSnapshot(parsePoemJson(row.poem_json), lang),
     content: row.content,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

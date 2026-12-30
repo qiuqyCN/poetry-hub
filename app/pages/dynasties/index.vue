@@ -1,35 +1,31 @@
 <script setup lang="ts">
 import type { DynastyListResponse, DynastyWithStats } from '#shared/types/poetry'
-import { ArrowUpRight } from '@lucide/vue'
 
-useHead({ title: '朝代' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang, formatNumber } = usePoetryLang()
 
-const { data, error, refresh } = await useFetch<DynastyListResponse>('/api/poetry/dynasties', {
-  key: 'dynasty-list',
+usePageSeo({
+  title: () => t('dynasties.seoTitle'),
+  description: () => t('dynasties.seoDescription'),
+  path: '/dynasties',
 })
 
-const dynasties = computed(() =>
+const { data, status, error, refresh } = await useAsyncData(
+  () => `dynasties-list:${lang.value}`,
+  () => $fetch<DynastyListResponse>('/api/poetry/dynasties', { query: { lang: lang.value } }),
+)
+
+const dynasties = computed<DynastyWithStats[]>(() =>
   [...(data.value?.data ?? [])]
     .filter(item => item.poem_count > 0)
     .sort((a, b) => b.poem_count - a.poem_count),
 )
 
-const totalPoems = computed(() =>
-  dynasties.value.reduce((sum, item) => sum + item.poem_count, 0),
-)
-
-function formatYear(year: number) {
-  return year < 0 ? `前 ${Math.abs(year)}` : `${year}`
-}
-
 function yearRange(item: DynastyWithStats) {
   if (item.start_year == null || item.end_year == null) return ''
-  return `${formatYear(item.start_year)} — ${formatYear(item.end_year)}`
-}
-
-function share(count: number) {
-  if (!totalPoems.value) return '0%'
-  return `${Math.max((count / totalPoems.value) * 100, 2).toFixed(1)}%`
+  const format = (year: number) => (year >= 0 ? String(year) : `${t('dynasties.yearPrefix')}${Math.abs(year)}`)
+  return `${format(item.start_year)} – ${format(item.end_year)}`
 }
 </script>
 
@@ -37,65 +33,51 @@ function share(count: number) {
   <div>
     <header class="mb-8">
       <p class="eyebrow">
-        Dynasties
+        {{ t('dynasties.eyebrow') }}
       </p>
       <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
         <h1 class="font-serif text-3xl font-semibold tracking-[0.12em] text-foreground md:text-[2.5rem]">
-          朝代
+          {{ t('dynasties.title') }}
         </h1>
         <p class="pb-1.5 font-sans text-sm text-muted-foreground">
-          从先秦到明清，按诗词数量排序
+          {{ t('dynasties.subtitle') }}
         </p>
       </div>
     </header>
 
     <PoetryErrorState
       v-if="error"
-      :title="error.statusMessage || '没有加载出来'"
+      :title="error.statusMessage || t('common.loadError')"
       @retry="refresh"
     />
 
-    <div v-else-if="!dynasties.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <div v-for="index in 6" :key="index" class="h-44 animate-pulse rounded-2xl border border-border/70 bg-card" />
+    <div v-else-if="status === 'pending' && !data" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-for="index in 6" :key="index" class="h-36 animate-pulse rounded-xl border border-border/60 bg-card/60" />
     </div>
 
     <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <NuxtLink
         v-for="item in dynasties"
         :key="item.id"
-        :to="`/dynasties/${item.id}`"
-        class="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lift"
+        :to="localePath(`/dynasties/${item.id}`)"
+        class="group relative overflow-hidden rounded-xl border border-border/80 bg-card px-6 py-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lift"
       >
-        <span class="pointer-events-none absolute -bottom-6 -right-2 select-none font-serif text-[7.5rem] font-semibold leading-none text-foreground/[0.045] transition-colors duration-300 group-hover:text-primary/[0.09]">
-          {{ item.name.slice(0, 1) }}
-        </span>
-
-        <div class="relative flex items-start justify-between gap-3">
-          <div>
-            <h2 class="font-serif text-2xl font-semibold tracking-[0.16em] text-foreground">
-              {{ item.name }}
-            </h2>
-            <p class="mt-1.5 font-sans text-[10px] tracking-[0.18em] text-muted-foreground">
-              {{ yearRange(item) }}
-            </p>
-          </div>
-          <ArrowUpRight class="mt-1 h-4 w-4 text-muted-foreground/40 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
+        <span class="absolute inset-y-0 left-0 w-[3px] origin-top scale-y-0 bg-primary transition-transform duration-300 group-hover:scale-y-100" />
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="font-serif text-2xl font-semibold tracking-[0.1em] text-foreground transition-colors group-hover:text-primary">
+            {{ item.name }}
+          </h2>
+          <span v-if="yearRange(item)" class="font-sans text-[11px] tracking-wide text-muted-foreground">
+            {{ yearRange(item) }}
+          </span>
         </div>
-
-        <div class="relative mt-9">
-          <div class="flex items-baseline justify-between gap-2 font-sans text-xs text-muted-foreground">
-            <span>
-              <span class="font-serif text-lg font-medium text-foreground/85">{{ item.poem_count.toLocaleString('zh-CN') }}</span>
-              首
-            </span>
-            <span v-if="item.author_count">{{ item.author_count.toLocaleString('zh-CN') }} 位作者</span>
-          </div>
-          <div class="mt-3 h-1 overflow-hidden rounded-full bg-secondary">
-            <div
-              class="h-full rounded-full bg-primary/65 transition-colors duration-300 group-hover:bg-primary"
-              :style="{ width: share(item.poem_count) }"
-            />
-          </div>
+        <div class="mt-5 flex flex-wrap items-center gap-2 font-sans text-xs text-muted-foreground">
+          <span class="rounded-full border border-border/70 bg-background/60 px-3 py-1">
+            {{ formatNumber(item.poem_count) }} {{ t('common.poemUnit') }}
+          </span>
+          <span class="rounded-full border border-border/70 bg-background/60 px-3 py-1">
+            {{ t('dynasties.authorCount', { count: formatNumber(item.author_count) }) }}
+          </span>
         </div>
       </NuxtLink>
     </div>

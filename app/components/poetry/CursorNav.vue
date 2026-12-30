@@ -7,6 +7,8 @@ defineProps<{
   disabled?: boolean
 }>()
 
+const { t } = useI18n()
+
 const emit = defineEmits<{ prev: []; next: [] }>()
 </script>
 
@@ -19,7 +21,7 @@ const emit = defineEmits<{ prev: []; next: [] }>()
       @click="emit('prev')"
     >
       <ChevronRight class="h-4 w-4 rotate-180" />
-      上一页
+      {{ t('common.prev') }}
     </button>
     <button
       type="button"
@@ -27,7 +29,7 @@ const emit = defineEmits<{ prev: []; next: [] }>()
       :disabled="!hasNext || disabled"
       @click="emit('next')"
     >
-      下一页
+      {{ t('common.next') }}
       <ChevronRight class="h-4 w-4" />
     </button>
   </div>

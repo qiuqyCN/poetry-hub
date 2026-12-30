@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import type { DynastyListResponse, PoemListResponse, PoetryTypeListResponse } from '#shared/types/poetry'
-import { X } from '@lucide/vue'
 import { poemKey } from '#shared/utils/poem'
 
-useHead({ title: '诗词' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang, formatNumber } = usePoetryLang()
+
+usePageSeo({
+  title: () => t('poems.seoTitle'),
+  description: () => t('poems.seoDescription'),
+  path: '/poems',
+})
 
 const PAGE_SIZE = 24
 
@@ -15,29 +22,61 @@ function text(key: string) {
   return typeof value === 'string' ? value : ''
 }
 
-const filters = computed(() => ({
-  dynasty: text('dynasty'),
-  typeName: text('type_name'),
-  author: text('author'),
-  after: text('after'),
-}))
+const filters = computed(() => {
+  const scopeValue = text('scope')
+  const scope: 'all' | 'title' | 'content' = ['all', 'title', 'content'].includes(scopeValue)
+    ? scopeValue as 'all' | 'title' | 'content'
+    : 'all'
+  return {
+    dynastyId: text('dynasty_id'),
+    dynastyName: text('dynasty'),
+    typeId: text('type_id'),
+    typeName: text('type_name'),
+    author: text('author'),
+    authorId: text('author_id'),
+    q: text('q').trim(),
+    scope,
+    page: Math.max(Number(text('page')) || 1, 1),
+    after: text('after'),
+  }
+})
+
+const hasKeyword = computed(() => Boolean(filters.value.q))
+const hasFilter = computed(() => Boolean(
+  filters.value.dynastyId || filters.value.dynastyName
+  || filters.value.typeId || filters.value.typeName
+  || filters.value.author || filters.value.authorId || filters.value.q,
+))
 
 const query = computed(() => ({
+  lang: lang.value,
   page_size: PAGE_SIZE,
-  dynasty: filters.value.dynasty || undefined,
-  type_name: filters.value.typeName || undefined,
+  dynasty_id: filters.value.dynastyId || undefined,
+  dynasty: filters.value.dynastyId ? undefined : filters.value.dynastyName || undefined,
+  type_id: filters.value.typeId || undefined,
+  type_name: filters.value.typeId ? undefined : filters.value.typeName || undefined,
   author: filters.value.author || undefined,
-  after: filters.value.after || undefined,
+  author_id: filters.value.authorId || undefined,
+  q: filters.value.q || undefined,
+  scope: hasKeyword.value ? filters.value.scope : undefined,
+  page: hasKeyword.value ? filters.value.page : undefined,
+  after: hasKeyword.value ? undefined : filters.value.after || undefined,
 }))
 
-const { data: dynasties } = await useFetch<DynastyListResponse>('/api/poetry/dynasties', { key: 'poems-dynasties' })
-const { data: types } = await useFetch<PoetryTypeListResponse>('/api/poetry/types', { key: 'poems-types' })
+const { data: dynasties } = await useAsyncData(
+  () => `poems-dynasties:${lang.value}`,
+  () => $fetch<DynastyListResponse>('/api/poetry/dynasties', { query: { lang: lang.value } }),
+)
+const { data: types } = await useAsyncData(
+  () => `poems-types:${lang.value}`,
+  () => $fetch<PoetryTypeListResponse>('/api/poetry/types', { query: { lang: lang.value } }),
+)
 
-const { data, status, error, refresh } = await useFetch<PoemListResponse>('/api/poetry/poems', {
-  key: 'poems-list',
-  query,
-  watch: [query],
-})
+const { data, status, error, refresh } = await useAsyncData(
+  () => `poems-list:${JSON.stringify(query.value)}`,
+  () => $fetch<PoemListResponse>('/api/poetry/poems', { query: query.value }),
+  { watch: [query] },
+)
 
 const dynastyOptions = computed(() =>
   (dynasties.value?.data ?? [])
@@ -56,16 +95,91 @@ const typeOptions = computed(() => {
     .sort((a, b) => b.poem_count - a.poem_count)
 })
 
-const hasFilter = computed(() => Boolean(filters.value.dynasty || filters.value.typeName || filters.value.author))
+const dynastyChips = computed(() => dynastyOptions.value.map(item => ({ label: item.name, value: String(item.id) })))
+const typeChips = computed(() => typeOptions.value.map(item => ({ label: item.name, value: String(item.id) })))
 
-function setFilter(key: 'dynasty' | 'type_name', value: string) {
+const summaryItems = computed(() => {
+  const items: { key: string; label: string; value: string }[] = []
+  const dynastyId = filters.value.dynastyId
+  const dynastyLabel = dynastyId
+    ? (dynastyOptions.value.find(item => String(item.id) === dynastyId)?.name ?? `#${dynastyId}`)
+    : filters.value.dynastyName
+  if (dynastyLabel) items.push({ key: 'dynasty', label: t('filter.dynasty'), value: dynastyLabel })
+  const typeId = filters.value.typeId
+  const typeLabel = typeId
+    ? (typeOptions.value.find(item => String(item.id) === typeId)?.name ?? `#${typeId}`)
+    : filters.value.typeName
+  if (typeLabel) items.push({ key: 'type', label: t('filter.type'), value: typeLabel })
+  if (filters.value.author || filters.value.authorId) {
+    items.push({ key: 'author', label: t('filter.author'), value: filters.value.author || `#${filters.value.authorId}` })
+  }
+  if (filters.value.q) {
+    items.push({ key: 'q', label: t('filter.keyword'), value: filters.value.q })
+  }
+  return items
+})
+
+function setDynasty(value: string) {
   resetCursors()
-  pushQuery({ [key]: value || undefined, after: undefined })
+  pushQuery({ dynasty_id: value || undefined, dynasty: undefined, after: undefined, page: undefined })
+}
+
+function setType(value: string) {
+  resetCursors()
+  pushQuery({ type_id: value || undefined, type_name: undefined, after: undefined, page: undefined })
+}
+
+function setAuthor(value: { id: number; name: string } | null) {
+  resetCursors()
+  if (!value) {
+    pushQuery({ author_id: undefined, author: undefined, after: undefined, page: undefined })
+    return
+  }
+  pushQuery({ author_id: String(value.id), author: value.name, after: undefined, page: undefined })
+}
+
+function searchKeyword(value: { q: string; scope: 'all' | 'title' | 'content' }) {
+  resetCursors()
+  pushQuery({
+    q: value.q || undefined,
+    scope: value.q && value.scope !== 'all' ? value.scope : undefined,
+    page: undefined,
+    after: undefined,
+  })
+}
+
+function clearKeyword() {
+  resetCursors()
+  pushQuery({ q: undefined, scope: undefined, page: undefined, after: undefined })
+}
+
+function removeFilter(key: string) {
+  if (key === 'q') {
+    clearKeyword()
+    return
+  }
+  resetCursors()
+  if (key === 'author') {
+    pushQuery({ author_id: undefined, author: undefined, after: undefined, page: undefined })
+    return
+  }
+  if (key === 'dynasty') {
+    pushQuery({ dynasty_id: undefined, dynasty: undefined, after: undefined, page: undefined })
+    return
+  }
+  if (key === 'type') {
+    pushQuery({ type_id: undefined, type_name: undefined, after: undefined, page: undefined })
+    return
+  }
 }
 
 function clearFilters() {
   resetCursors()
-  void navigateTo('/poems')
+  void navigateTo(localePath('/poems'))
+}
+
+function goPage(next: number) {
+  pushQuery({ page: next > 1 ? String(next) : undefined })
 }
 </script>
 
@@ -73,109 +187,62 @@ function clearFilters() {
   <div>
     <header class="mb-8">
       <p class="eyebrow">
-        Collection
+        {{ t('poems.eyebrow') }}
       </p>
       <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
         <h1 class="font-serif text-3xl font-semibold tracking-[0.12em] text-foreground md:text-[2.5rem]">
-          诗词卷帙
+          {{ t('poems.title') }}
         </h1>
         <p class="pb-1.5 font-sans text-sm text-muted-foreground">
           <template v-if="data">
-            共
-            <span class="font-serif text-base font-medium text-foreground">{{ data.pagination.total.toLocaleString('zh-CN') }}</span>
-            首
+            {{ hasKeyword ? t('poems.filteredPrefix') : t('poems.countPrefix') }}
+            <span class="font-serif text-base font-medium text-foreground">{{ formatNumber(data.pagination.total) }}</span>
+            {{ t('common.poemUnit') }}
           </template>
           <template v-else>
-            正在翻阅卷帙…
+            {{ t('poems.loading') }}
           </template>
         </p>
       </div>
     </header>
 
     <div class="mb-7 space-y-4 rounded-2xl border border-border/80 bg-card/70 p-4 md:p-5">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span class="w-10 shrink-0 font-sans text-[11px] tracking-[0.22em] text-muted-foreground">朝代</span>
-        <div class="flex flex-1 flex-wrap gap-1.5">
-          <button
-            type="button"
-            class="rounded-full px-3.5 py-1.5 font-sans text-[13px] transition-colors"
-            :class="!filters.dynasty ? 'bg-primary text-primary-foreground' : 'text-foreground/70 hover:bg-secondary hover:text-foreground'"
-            @click="setFilter('dynasty', '')"
-          >
-            全部
-          </button>
-          <button
-            v-for="item in dynastyOptions"
-            :key="item.id"
-            type="button"
-            class="rounded-full px-3.5 py-1.5 font-sans text-[13px] transition-colors"
-            :class="filters.dynasty === item.name ? 'bg-primary text-primary-foreground' : 'text-foreground/70 hover:bg-secondary hover:text-foreground'"
-            @click="setFilter('dynasty', item.name)"
-          >
-            {{ item.name }}
-          </button>
-        </div>
-      </div>
+      <PoetryFilterChips
+        :label="t('filter.dynasty')"
+        :options="dynastyChips"
+        :model-value="filters.dynastyId || ''"
+        @update:model-value="setDynasty"
+      />
 
       <div class="h-px bg-border/60" />
 
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span class="w-10 shrink-0 font-sans text-[11px] tracking-[0.22em] text-muted-foreground">体裁</span>
-        <div class="flex flex-1 flex-wrap gap-1.5">
-          <button
-            type="button"
-            class="rounded-full px-3.5 py-1.5 font-sans text-[13px] transition-colors"
-            :class="!filters.typeName ? 'bg-primary text-primary-foreground' : 'text-foreground/70 hover:bg-secondary hover:text-foreground'"
-            @click="setFilter('type_name', '')"
-          >
-            全部
-          </button>
-          <button
-            v-for="item in typeOptions"
-            :key="item.id"
-            type="button"
-            class="rounded-full px-3.5 py-1.5 font-sans text-[13px] transition-colors"
-            :class="filters.typeName === item.name ? 'bg-primary text-primary-foreground' : 'text-foreground/70 hover:bg-secondary hover:text-foreground'"
-            @click="setFilter('type_name', item.name)"
-          >
-            {{ item.name }}
-          </button>
-        </div>
-      </div>
+      <PoetryFilterChips
+        :label="t('filter.type')"
+        :options="typeChips"
+        :model-value="filters.typeId || ''"
+        @update:model-value="setType"
+      />
 
-      <template v-if="hasFilter">
-        <div class="h-px bg-border/60" />
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-accent/50 py-1 pl-3.5 pr-2 font-sans text-xs text-accent-foreground">
-            <template v-if="filters.author">
-              作者：<span class="font-serif text-sm">{{ filters.author }}</span>
-            </template>
-            <template v-else>
-              已筛选
-            </template>
-            <button
-              type="button"
-              class="rounded-full p-0.5 transition-colors hover:bg-primary/15"
-              aria-label="清空筛选"
-              @click="clearFilters"
-            >
-              <X class="h-3.5 w-3.5" />
-            </button>
-          </span>
-          <button
-            type="button"
-            class="font-sans text-xs text-muted-foreground transition-colors hover:text-primary"
-            @click="clearFilters"
-          >
-            清空全部
-          </button>
-        </div>
-      </template>
+      <div class="h-px bg-border/60" />
+
+      <PoetryAuthorPicker :author-name="filters.author" :dynasty="filters.dynastyName" @change="setAuthor" />
+
+      <div class="h-px bg-border/60" />
+
+      <PoetryKeywordSearch
+        :q="filters.q"
+        :scope="filters.scope"
+        :loading="status === 'pending'"
+        @search="searchKeyword"
+        @clear="clearKeyword"
+      />
+
+      <PoetryFilterSummary :items="summaryItems" @remove="removeFilter" @clear="clearFilters" />
     </div>
 
     <PoetryErrorState
       v-if="error"
-      :title="error.statusMessage || '没有加载出来'"
+      :title="error.statusMessage || t('common.loadError')"
       @retry="refresh"
     />
 
@@ -185,19 +252,37 @@ function clearFilters() {
 
     <PoetryEmptyState
       v-else-if="!data?.data.length"
-      title="没有符合条件的结果"
-      description="换个朝代或体裁看看，也可以直接搜索诗句"
+      :title="t('poems.emptyTitle')"
+      :description="t('poems.emptyDesc')"
     >
-      <NuxtLink to="/search" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
-        去搜索
-      </NuxtLink>
+      <div class="mt-5 flex items-center gap-4">
+        <button
+          v-if="hasFilter"
+          type="button"
+          class="font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80"
+          @click="clearFilters"
+        >
+          {{ t('common.clearFilters') }}
+        </button>
+        <NuxtLink :to="localePath('/search')" class="font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
+          {{ t('poems.goSearch') }}
+        </NuxtLink>
+      </div>
     </PoetryEmptyState>
 
     <template v-else-if="data">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <PoetryPoemCard v-for="poem in data.data" :key="poemKey(poem)" :poem="poem" compact />
       </div>
+
+      <PoetryPager
+        v-if="hasKeyword"
+        :page="filters.page"
+        :total-pages="data.pagination.total_pages ?? 1"
+        @change="goPage"
+      />
       <PoetryCursorNav
+        v-else
         :has-prev="hasPrev"
         :has-next="Boolean(data.pagination.next_cursor)"
         :disabled="status === 'pending'"

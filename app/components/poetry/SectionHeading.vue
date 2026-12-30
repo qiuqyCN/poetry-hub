@@ -7,6 +7,8 @@ defineProps<{
   moreTo?: string
   moreLabel?: string
 }>()
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -27,7 +29,7 @@ defineProps<{
       :to="moreTo"
       class="group inline-flex shrink-0 items-center gap-1 font-sans text-xs text-muted-foreground transition-colors hover:text-primary"
     >
-      {{ moreLabel ?? '查看全部' }}
+      {{ moreLabel ?? t('common.viewAll') }}
       <ArrowRight class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
     </NuxtLink>
   </div>

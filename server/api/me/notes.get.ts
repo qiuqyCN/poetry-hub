@@ -1,5 +1,8 @@
+import { normalizePoetryLang } from '../../utils/poemDb'
+
 export default defineEventHandler((event) => {
   const user = requireUser(event)
+  const lang = normalizePoetryLang(getQuery(event).lang)
   const { page, pageSize, offset } = getPaging(event, 12)
   const db = useDb()
   const total = countRows('notes', user.id)
@@ -12,7 +15,7 @@ export default defineEventHandler((event) => {
   `).all(user.id, pageSize, offset) as unknown as NoteRow[]
 
   return {
-    data: rows.map(mapNote),
+    data: rows.map(row => mapNote(row, lang)),
     pagination: pagingMeta(page, pageSize, total),
   }
 })

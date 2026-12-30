@@ -1,38 +1,65 @@
 <script setup lang="ts">
 import { Search } from '@lucide/vue'
 
-const navItems = [
-  { label: '诗词', to: '/poems' },
-  { label: '作者', to: '/authors' },
-  { label: '朝代', to: '/dynasties' },
-  { label: '体裁', to: '/types' },
-  { label: '飞花令', to: '/feihualing' },
-]
-
+const { t, locale, locales } = useI18n()
+const localePath = useLocalePath()
 const route = useRoute()
 const auth = useAuth()
 await auth.load()
 const { user } = auth
 
-const mobileNav = computed(() => [
-  ...navItems,
-  { label: '搜索', to: '/search' },
-  user.value ? { label: '我的', to: '/me' } : { label: '登录', to: '/login' },
+const navItems = computed(() => [
+  { label: t('nav.poems'), to: localePath('/poems') },
+  { label: t('nav.authors'), to: localePath('/authors') },
+  { label: t('nav.dynasties'), to: localePath('/dynasties') },
+  { label: t('nav.types'), to: localePath('/types') },
+  { label: t('nav.feihualing'), to: localePath('/feihualing') },
 ])
 
+const mobileNav = computed(() => [
+  ...navItems.value,
+  { label: t('nav.search'), to: localePath('/search') },
+  user.value ? { label: t('nav.me'), to: localePath('/me') } : { label: t('nav.login'), to: localePath('/login') },
+])
+
+const logicalPath = computed(() => {
+  const path = route.path
+  if (path === '/zh-Hant') return '/'
+  if (path.startsWith('/zh-Hant/')) return path.slice('/zh-Hant'.length) || '/'
+  return path
+})
+
 function isActive(to: string) {
-  return route.path === to || route.path.startsWith(`${to}/`)
+  const path = to.startsWith('/zh-Hant') && to !== '/zh-Hant' ? to.slice('/zh-Hant'.length) : to
+  if (path === '/') return logicalPath.value === '/'
+  return logicalPath.value === path || logicalPath.value.startsWith(`${path}/`)
+}
+
+const langCookie = useCookie<string>('poetry-lang', {
+  path: '/',
+  maxAge: 60 * 60 * 24 * 365,
+  sameSite: 'lax',
+})
+
+function switchLang(event: Event) {
+  const code = (event.target as HTMLSelectElement).value
+  if (!code || code === locale.value) return
+  langCookie.value = code
+  const targetPath = code === 'zh-Hant'
+    ? (logicalPath.value === '/' ? '/zh-Hant' : `/zh-Hant${logicalPath.value}`)
+    : logicalPath.value
+  void navigateTo({ path: targetPath, query: route.query })
 }
 </script>
 
 <template>
   <div class="relative z-10 flex min-h-screen flex-col">
     <header class="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
-      <div class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-5 md:h-[72px] md:px-8">
-        <NuxtLink to="/" class="group flex items-center gap-3">
-          <PoetrySeal text="诗" size="md" class="transition-transform duration-300 group-hover:-rotate-3" />
+      <div class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-5 md:h-[72px] md:gap-6 md:px-8">
+        <NuxtLink :to="localePath('/')" class="group flex shrink-0 items-center gap-3">
+          <PoetrySeal :text="t('site.seal')" size="md" class="transition-transform duration-300 group-hover:-rotate-3" />
           <span class="flex flex-col leading-none">
-            <span class="font-serif text-lg font-semibold tracking-[0.24em] text-foreground">诗词文库</span>
+            <span class="font-serif text-lg font-semibold tracking-[0.24em] text-foreground">{{ t('site.name') }}</span>
             <span class="mt-1.5 font-sans text-[9px] font-medium uppercase tracking-[0.34em] text-muted-foreground">Poetry Hub</span>
           </span>
         </NuxtLink>
@@ -55,19 +82,30 @@ function isActive(to: string) {
 
         <div class="flex items-center gap-2">
           <NuxtLink
-            to="/search"
-            class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 px-4 py-1.5 font-sans text-[13px] transition-colors hover:border-primary/40 hover:text-foreground"
-            :class="isActive('/search') ? 'border-primary/40 text-foreground' : 'text-muted-foreground'"
+            :to="localePath('/search')"
+            class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 px-3 py-1.5 font-sans text-[13px] transition-colors hover:border-primary/40 hover:text-foreground sm:px-4"
+            :class="isActive(localePath('/search')) ? 'border-primary/40 text-foreground' : 'text-muted-foreground'"
           >
             <Search class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">搜索</span>
+            <span class="hidden sm:inline">{{ t('nav.search') }}</span>
           </NuxtLink>
+
+          <select
+            :value="locale"
+            :aria-label="t('lang.label')"
+            class="cursor-pointer rounded-full border border-border/80 bg-card/70 px-2.5 py-1.5 font-sans text-xs text-foreground/80 outline-none transition-colors hover:border-primary/40 focus:border-primary/40"
+            @change="switchLang"
+          >
+            <option v-for="item in locales" :key="String(item.code)" :value="String(item.code)">
+              {{ item.name }}
+            </option>
+          </select>
 
           <NuxtLink
             v-if="user"
-            to="/me"
-            class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 py-1 pl-1 pr-3 font-sans text-[13px] text-foreground/80 transition-colors hover:border-primary/40 hover:text-foreground"
-            :class="isActive('/me') ? 'border-primary/40 text-foreground' : ''"
+            :to="localePath('/me')"
+            class="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/70 py-1 pl-1 pr-2 font-sans text-[13px] text-foreground/80 transition-colors hover:border-primary/40 hover:text-foreground sm:pr-3"
+            :class="isActive(localePath('/me')) ? 'border-primary/40 text-foreground' : ''"
           >
             <span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary font-serif text-xs text-primary-foreground">
               {{ (user.nickname || user.username).slice(0, 1) }}
@@ -76,10 +114,10 @@ function isActive(to: string) {
           </NuxtLink>
           <NuxtLink
             v-else
-            to="/login"
-            class="inline-flex items-center rounded-full bg-primary px-4 py-1.5 font-sans text-[13px] text-primary-foreground transition-colors hover:bg-vermilion-deep"
+            :to="localePath('/login')"
+            class="inline-flex items-center rounded-full bg-primary px-3 py-1.5 font-sans text-[13px] text-primary-foreground transition-colors hover:bg-vermilion-deep sm:px-4"
           >
-            登录
+            {{ t('nav.login') }}
           </NuxtLink>
         </div>
       </div>
@@ -105,18 +143,18 @@ function isActive(to: string) {
       <div class="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 md:grid-cols-[1.4fr_1fr] md:px-8 md:py-12">
         <div class="max-w-sm">
           <div class="flex items-center gap-3">
-            <PoetrySeal text="诗" size="sm" />
+            <PoetrySeal :text="t('site.seal')" size="sm" />
             <p class="font-serif text-base font-semibold tracking-[0.2em]">
-              诗词文库
+              {{ t('site.name') }}
             </p>
           </div>
           <p class="mt-4 font-sans text-xs leading-6 text-muted-foreground">
-            纸墨之间，与古人相遇。收录三十四万首中国古典诗词，供君闲时翻阅。
+            {{ t('site.footerDesc') }}
           </p>
         </div>
         <div class="grid grid-cols-2 gap-x-8 gap-y-2.5 content-start font-sans text-xs sm:grid-cols-3 md:justify-items-end">
           <NuxtLink
-            v-for="item in [...navItems, { label: '搜索', to: '/search' }]"
+            v-for="item in [...navItems, { label: t('nav.search'), to: localePath('/search') }]"
             :key="item.to"
             :to="item.to"
             class="w-fit text-muted-foreground transition-colors hover:text-primary"
@@ -127,8 +165,8 @@ function isActive(to: string) {
       </div>
       <div class="border-t border-border/50">
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-1.5 px-5 py-5 font-sans text-[11px] tracking-wide text-muted-foreground/80 md:flex-row md:items-center md:justify-between md:px-8">
-          <p>诗词数据来自开源项目 chinese-poetry，仅供学习交流</p>
-          <p>以纸为田，以墨为雨</p>
+          <p>{{ t('site.footerData') }}</p>
+          <p>{{ t('site.footerMotto') }}</p>
         </div>
       </div>
     </footer>

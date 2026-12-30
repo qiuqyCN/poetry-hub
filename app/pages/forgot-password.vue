@@ -1,5 +1,12 @@
 <script setup lang="ts">
-useHead({ title: '找回密码' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+
+usePageSeo({
+  title: () => t('auth.forgotSeoTitle'),
+  description: () => t('auth.forgotSeoDescription'),
+  noindex: true,
+})
 
 const pending = ref(false)
 const error = ref('')
@@ -10,11 +17,21 @@ const email = ref('')
 
 const inputClass = 'mt-2 w-full rounded-xl border border-border bg-background px-4 py-2.5 font-sans text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/55 focus:border-primary/45 focus:ring-2 focus:ring-primary/10'
 
+const devResetTo = computed(() => {
+  if (!devResetUrl.value) return ''
+  const path = devResetUrl.value.replace(/^https?:\/\/[^/]+/, '')
+  const [pathname, search] = path.split('?')
+  return localePath({
+    path: pathname || '/reset-password',
+    query: Object.fromEntries(new URLSearchParams(search ?? '')),
+  })
+})
+
 async function submit() {
   if (pending.value) return
   error.value = ''
   if (!email.value.trim()) {
-    error.value = '请输入注册时使用的邮箱'
+    error.value = t('auth.errorForgotEmail')
     return
   }
   pending.value = true
@@ -27,7 +44,7 @@ async function submit() {
     devResetUrl.value = res.data.devResetUrl || ''
     submitted.value = true
   } catch (err) {
-    error.value = authErrorMessage(err)
+    error.value = authErrorMessage(err, t('auth.fallbackError'))
   } finally {
     pending.value = false
   }
@@ -38,8 +55,8 @@ async function submit() {
   <div class="py-2 md:py-8">
     <AuthCard
       kicker="Reset Password"
-      title="找回密码"
-      description="输入注册时使用的邮箱，我们会发送重置链接，链接 30 分钟内有效"
+      :title="t('auth.forgotTitle')"
+      :description="t('auth.forgotDesc')"
     >
       <template v-if="!submitted">
         <p
@@ -51,12 +68,12 @@ async function submit() {
 
         <form class="space-y-4" @submit.prevent="submit">
           <label class="block">
-            <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">邮箱</span>
+            <span class="font-sans text-xs tracking-[0.14em] text-muted-foreground">{{ t('auth.emailLabel') }}</span>
             <input
               v-model="email"
               type="email"
               autocomplete="email"
-              placeholder="请输入注册邮箱"
+              :placeholder="t('auth.forgotEmailPlaceholder')"
               :class="inputClass"
             >
           </label>
@@ -66,7 +83,7 @@ async function submit() {
             class="mt-2 w-full rounded-full bg-primary py-2.5 font-sans text-sm font-medium text-primary-foreground transition-colors hover:bg-vermilion-deep disabled:opacity-60"
             :disabled="pending"
           >
-            {{ pending ? '正在发送…' : '发送重置链接' }}
+            {{ pending ? t('auth.sending') : t('auth.sendResetLink') }}
           </button>
         </form>
       </template>
@@ -80,17 +97,17 @@ async function submit() {
             {{ message }}
           </p>
           <p v-if="devResetUrl" class="mt-4 rounded-xl border border-dashed border-border bg-background/70 px-4 py-3 font-sans text-xs leading-6 text-muted-foreground">
-            当前未配置 SMTP，开发模式可直接打开：
-            <NuxtLink :to="devResetUrl.replace(/^https?:\/\/[^/]+/, '')" class="break-all text-primary underline underline-offset-4">
-              重置密码链接
+            {{ t('auth.smtpHint') }}
+            <NuxtLink :to="devResetTo" class="break-all text-primary underline underline-offset-4">
+              {{ t('auth.resetLink') }}
             </NuxtLink>
           </p>
         </div>
       </template>
 
       <template #footer>
-        <NuxtLink to="/login" class="text-primary transition-opacity hover:opacity-80">
-          返回登录
+        <NuxtLink :to="localePath('/login')" class="text-primary transition-opacity hover:opacity-80">
+          {{ t('auth.backLogin') }}
         </NuxtLink>
       </template>
     </AuthCard>

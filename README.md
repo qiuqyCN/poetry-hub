@@ -1,16 +1,26 @@
 # 诗词文库
 
-中国古典诗词文库，Nuxt 4 全栈应用。数据来自开源项目 chinese-poetry，后端直接使用官方镜像 `palemoky/chinese-poetry-api`。
+中国古典诗词文库，Nuxt 4 全栈应用。数据来自开源项目 chinese-poetry，所有诗词接口直接只读查询本地 `poetry.db`，支持简体 / 繁体双语与全站国际化。
 
-## 启动诗词 API
+## 环境要求
+
+- Node.js 26 LTS（最低 22.13，`node:sqlite` 需要内置 SQLite 支持，Ubuntu 请勿使用系统 apt 的低版本 Node）
+- pnpm
+- 本地诗词数据库文件 `data/poetry.db`（约 914MB）
+
+## 获取诗词数据库
+
+数据库来自官方发布页（默认 v0.8.0），只下载主库 `poetry.db.zst`，不需要 `poetry-vectors.db`：
 
 ```bash
-docker compose up -d
+# Linux / macOS（需 curl、zstd、sha256sum）
+bash scripts/download-poetry-db.sh
+
+# 可选：指定版本或自定义保存路径
+POETRY_DB_VERSION=v0.8.0 POETRY_DB_PATH=/opt/poetry-hub/data/poetry.db bash scripts/download-poetry-db.sh
 ```
 
-- 使用官方镜像，端口仅绑定本机 `127.0.0.1:1279`
-- 数据持久化在 `./data`，首次启动会自动下载诗词数据库
-- 可用环境变量 `POETRY_API_BASE` 覆盖 Nitro 代理访问的上游地址（默认 `http://127.0.0.1:1279`）
+脚本会下载 `checksums.txt`、校验压缩包 SHA-256 并解压到 `data/poetry.db`。Windows 可手动从 Release 下载 `poetry.db.zst` 与 `checksums.txt`，校验后解压到 `data/poetry.db`。
 
 ## 本地开发
 
@@ -19,55 +29,53 @@ pnpm install
 pnpm dev
 ```
 
-访问 http://localhost:3000。
+访问 http://localhost:3000（繁体为 http://localhost:3000/zh-Hant）。
 
-## 账号与数据
+## 功能与结构
 
-- 账号数据保存在 `./storage/app.db`（SQLite，首次访问自动建表），可用环境变量 `APP_DATABASE_PATH` 指定其他路径
-- 支持注册、登录、收藏、浏览足迹、笔记、修改昵称与密码、邮箱找回密码
-- 邮箱找回密码依赖 SMTP，相关环境变量（未配置时开发环境会在接口中返回重置链接便于调试）：
+- **诗词浏览**：`/poems` 支持朝代、体裁、作者与关键词（范围可选全部 / 题目 / 诗句）组合筛选；有筛选时仍可继续翻页，无关键词时使用游标分页；`/types/[id]`、`/dynasties/[id]` 同样支持筛选与关键词。
+- **诗词详情**：`/poems/{id}`，简繁共用同一 id，按当前语言读取对应表正文；支持收藏、同作者随机抽诗与个人笔记。
+- **检索**：`/search` 支持全部 / 题目 / 正文 / 作者四类检索与朝代筛选；≥3 字使用 FTS5（trigram + BM25 加权），1–2 字使用 LIKE 兜底，按标题完全匹配、词牌前缀、标题包含、作者匹配、正文包含、名篇加成分级排序。
+- **作者与分类**：`/authors` 支持姓名与朝代筛选；`/dynasties`、`/types` 展示统计与作品列表。
+- **飞花令**：`/feihualing` 输入一个汉字，随机抽取含该字的诗词并高亮。
+- **账号**：注册、登录、收藏、浏览足迹、笔记、修改昵称与密码、邮箱找回密码；收藏等数据按 `poem:{id}` 存储，简繁切换时自动展示对应语言版本。
+- **译文赏析**：详情页按需调用 DeepSeek 生成白话译文、赏析与字词注释，按 `poem:{id}:{lang}` 分语言缓存。
+- **国际化**：默认简体无前缀，繁体使用 `/zh-Hant/...`；页面文案、API 数据、日期数字、SEO hreflang 与 sitemap 均为双语；未调用旧版详情地址，`/poems/{id}` 直接按 id 查询。
 
-```bash
-SMTP_HOST=smtp.example.com
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=no-reply@example.com
-SMTP_PASS=your-password
-MAIL_FROM=诗词文库 <no-reply@example.com>
-PUBLIC_SITE_URL=https://your-domain.example
-```
+## 环境变量
 
-### 译文赏析
-
-诗词详情页支持按需生成 AI 译文、赏析与字词注释，结果缓存在应用库的 `poem_insights` 表中，缓存命中不会重复调用模型。需配置 DeepSeek：
+复制 [.env.example](./.env.example) 为 `.env` 后按需修改（`.env` 已被 Git 忽略，请勿提交真实密钥）：
 
 ```bash
-DEEPSEEK_API_KEY=sk-...
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
-DEEPSEEK_TIMEOUT_MS=45000
-INSIGHT_DAILY_LIMIT=300
+cp .env.example .env
 ```
 
-- 未配置 `DEEPSEEK_API_KEY` 时详情页会提示「译文赏析暂未开放」，已缓存内容仍可正常展示
-- 游客按 IP 限 3 次/小时，登录用户按账号限 20 次/小时，另有全局 24 小时滚动保护上限 `INSIGHT_DAILY_LIMIT`（默认 300）；缓存命中不占额度
+常用变量：
+
+| 变量 | 说明 |
+| --- | --- |
+| `PUBLIC_SITE_URL` | 站点公开地址，用于 canonical、sitemap、robots.txt 与分享链接；建议在 `pnpm build` 前配置 |
+| `PORT` / `HOST` | 应用监听端口与地址，默认 `3000` / `127.0.0.1` |
+| `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db` |
+| `APP_DATABASE_PATH` | 账号与缓存数据库路径，默认 `storage/app.db` |
+| `DEEPSEEK_API_KEY` 等 | 译文赏析配置；不填时详情页显示「暂未开放」，已缓存内容仍可展示 |
+| `SMTP_HOST` 等 | 找回密码邮件配置；不填时开发环境返回重置链接，生产环境只记录日志 |
+
+未配置 `DEEPSEEK_API_KEY` 时，游客按 IP 限 3 次/小时，登录用户按账号限 20 次/小时，另有全站 24 小时滚动保护上限 `INSIGHT_DAILY_LIMIT`（默认 300）；缓存命中不占额度。
 
 ## 生产构建
 
 ```bash
+pnpm install
 pnpm build
-pnpm preview
+node .output/server/index.mjs
 ```
 
-## Docker 部署
+完整 Ubuntu 原生部署（Node 26、下载诗词库、systemd、Caddy/Nginx HTTPS、防火墙、日志、升级与数据库更新）见 [docs/deploy-ubuntu.md](./docs/deploy-ubuntu.md)。本项目不使用 Docker 部署。
 
-应用镜像基于 `node:26-bookworm-slim` 多阶段构建，可通过 Docker Compose 与诗词 API 一起启动：
+## SEO 与图标
 
-```bash
-docker compose up -d --build
-```
-
-- `app` 监听 `127.0.0.1:3000`，可用环境变量 `APP_PORT` 覆盖映射到宿主机的端口
-- 账号数据保存在命名卷 `poetry-storage` 中（容器内 `/app/storage/app.db`），避免宿主机目录权限问题
-- `POETRY_API_BASE` 在 Compose 内已指向 `http://poetry-api:1279`
-- SMTP 与 `PUBLIC_SITE_URL` 等变量会从宿主机环境或 `.env` 文件透传给容器
+- `robots.txt` 与 `sitemap.xml` 由服务端动态生成，自动使用 `PUBLIC_SITE_URL`；`sitemap.xml` 包含静态入口、朝代 / 体裁页与全部作者页的简繁双语 URL 及 `xhtml:link` 互指。
+- 全站页面输出 canonical、hreflang、Open Graph / Twitter Card 元信息；诗词详情、作者、朝代、体裁页附带 JSON-LD 结构化数据。
+- 个人中心、登录、找回 / 重置密码、搜索结果页以及带关键词的作者搜索页设置为 `noindex`。
+- 站点图标位于 `public/`：`favicon.ico`、`favicon.svg`、`apple-touch-icon.png`、`android-chrome-192x192.png`、`android-chrome-512x512.png` 与 `site.webmanifest`，分享封面为 `og-image.png`。

@@ -1,7 +1,13 @@
 import type { DynastyListResponse } from '#shared/types/poetry'
+import { normalizePoetryLang } from '../../utils/poemDb'
+import { listDynastyResponse } from '../../utils/poemRepository'
+import { pickQuery, poetryCacheKey } from '../../utils/poetryApi'
 
 export default cachedEventHandler(
-  async (event) => poetryFetch<DynastyListResponse>('/dynasties', pickQuery(event, ['lang'])),
+  (event): DynastyListResponse => {
+    const query = pickQuery(event, ['lang'])
+    return listDynastyResponse(normalizePoetryLang(query.lang))
+  },
   {
     maxAge: 60 * 60,
     swr: true,

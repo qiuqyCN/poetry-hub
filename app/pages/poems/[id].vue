@@ -1,62 +1,80 @@
 <script setup lang="ts">
-import type { Poem, PoemListResponse, PoemResponse } from '#shared/types/poetry'
+import type { Poem, PoemResponse } from '#shared/types/poetry'
 import type { NoteEntry, PoemState } from '#shared/types/user'
 import { ArrowRight, Bookmark, BookmarkCheck, RefreshCw } from '@lucide/vue'
-import { isSamePoem, parsePoemSlug, poemKey, poemPath } from '#shared/utils/poem'
+import { poemKey, poemPath } from '#shared/utils/poem'
 
 const route = useRoute()
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang } = usePoetryLang()
+const siteUrl = useSiteUrl()
 
-const authorName = computed(() => String(route.params.author ?? ''))
-const slug = computed(() => String(route.params.title ?? ''))
-const parsedTitle = computed(() => parsePoemSlug(slug.value).title)
-
-/** 先按标题检索，找不到再翻作者的作品列表兜底 */
-async function findPoem(author: string, title: string, key: string): Promise<Poem | null> {
-  try {
-    const result = await $fetch<PoemListResponse>('/api/poetry/search', {
-      query: { q: title, type: 'title', page_size: 50 },
-    })
-    const hit = result.data.find(poem =>
-      isSamePoem(poem, title, key) && (poem.author?.name ?? '佚名') === author,
-    )
-    if (hit) return hit
-  } catch {
-    // 检索无结果时继续按作者兜底
-  }
-
-  let after: string | undefined
-  for (let index = 0; index < 5; index++) {
-    const result = await $fetch<PoemListResponse>('/api/poetry/poems', {
-      query: { author, page_size: 100, after },
-    })
-    const hit = result.data.find(poem => isSamePoem(poem, title, key))
-    if (hit) return hit
-    after = result.pagination.next_cursor
-    if (!after) break
-  }
-  return null
-}
+const poemId = computed(() => {
+  const value = route.params.id
+  return typeof value === 'string' ? value : ''
+})
 
 const { data: poem, status, error, refresh } = await useAsyncData(
-  () => `poem:${authorName.value}:${slug.value}`,
-  async () => {
-    const parsed = parsePoemSlug(slug.value)
-    return findPoem(authorName.value, parsed.title, parsed.key)
+  () => `poem:${poemId.value}:${lang.value}`,
+  async (): Promise<Poem | null> => {
+    if (!/^\d+$/.test(poemId.value)) return null
+    try {
+      const result = await $fetch<PoemResponse>(`/api/poetry/poems/${poemId.value}`, {
+        query: { lang: lang.value },
+      })
+      return result.data
+    } catch (err) {
+      const statusCode = (err as { statusCode?: number; status?: number })?.statusCode
+        ?? (err as { status?: number })?.status
+      if (statusCode === 404) return null
+      throw err
+    }
   },
-  { watch: [authorName, slug] },
+  { watch: [poemId, lang] },
 )
 
-useHead(() => ({
-  title: poem.value?.title ?? parsedTitle.value ?? '诗词',
-  meta: [
-    {
-      name: 'description',
-      content: poem.value
-        ? `${poem.value.author?.name ?? '佚名'}《${poem.value.title}》：${poem.value.content[0] ?? ''}`
-        : '诗词文库',
-    },
-  ],
-}))
+usePageSeo({
+  title: () => {
+    const item = poem.value
+    if (!item) return t('detail.breadcrumb')
+    const author = item.author?.name ?? t('common.unknownAuthor')
+    return `${item.title} · ${author}`
+  },
+  description: () => {
+    const item = poem.value
+    if (!item) return t('site.description')
+    const author = item.author?.name ?? t('common.unknownAuthor')
+    const dynasty = item.dynasty?.name ? `（${item.dynasty.name}）` : ''
+    const lines = item.content.slice(0, 2).join('')
+    return `${author}${dynasty}《${item.title}》：${lines.slice(0, 100)}`
+  },
+  path: () => route.fullPath,
+  type: 'article',
+  jsonLd: () => {
+    const item = poem.value
+    if (!item) return null
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'CreativeWork',
+      name: item.title,
+      author: {
+        '@type': 'Person',
+        name: item.author?.name ?? t('common.unknownAuthor'),
+      },
+      ...(item.dynasty?.name ? { temporalCoverage: item.dynasty.name } : {}),
+      ...(item.type?.name ? { genre: item.type.name } : {}),
+      text: item.content.join('\n'),
+      inLanguage: lang.value,
+      url: `${siteUrl.value}${route.fullPath}`,
+      isPartOf: {
+        '@type': 'WebSite',
+        name: t('site.name'),
+        url: siteUrl.value,
+      },
+    }
+  },
+})
 
 const drawing = ref(false)
 const drawFailed = ref(false)
@@ -67,8 +85,10 @@ async function drawSameAuthor() {
   drawing.value = true
   drawFailed.value = false
   try {
-    const result = await $fetch<PoemResponse>('/api/poetry/random', { query: { author: name } })
-    await navigateTo(poemPath(result.data))
+    const result = await $fetch<PoemResponse>('/api/poetry/random', {
+      query: { author: name, lang: lang.value },
+    })
+    await navigateTo(localePath(poemPath(result.data)))
   } catch {
     drawFailed.value = true
   } finally {
@@ -143,7 +163,7 @@ async function toggleFavorite() {
   if (!poem.value || favPending.value) return
   favError.value = ''
   if (!user.value) {
-    await navigateTo({ path: '/login', query: { redirect: route.fullPath } })
+    await navigateTo({ path: localePath('/login'), query: { redirect: route.fullPath } })
     return
   }
   favPending.value = true
@@ -155,7 +175,7 @@ async function toggleFavorite() {
     })
     favorited.value = next
   } catch (err) {
-    favError.value = authErrorMessage(err, '操作失败，请稍后再试')
+    favError.value = authErrorMessage(err, t('detail.favError'))
   } finally {
     favPending.value = false
   }
@@ -172,12 +192,12 @@ async function saveNote() {
   noteMessage.value = ''
   noteError.value = ''
   if (!user.value) {
-    await navigateTo({ path: '/login', query: { redirect: route.fullPath } })
+    await navigateTo({ path: localePath('/login'), query: { redirect: route.fullPath } })
     return
   }
   const content = noteDraft.value.trim()
   if (!content) {
-    noteError.value = '笔记内容不能为空'
+    noteError.value = t('detail.noteEmptyError')
     return
   }
   noteSaving.value = true
@@ -188,9 +208,9 @@ async function saveNote() {
     })
     noteDraft.value = res.data.content
     noteSaved.value = res.data.content
-    noteMessage.value = '笔记已保存'
+    noteMessage.value = t('detail.noteSaved')
   } catch (err) {
-    noteError.value = authErrorMessage(err, '保存失败，请稍后再试')
+    noteError.value = authErrorMessage(err, t('detail.saveError'))
   } finally {
     noteSaving.value = false
   }
@@ -210,53 +230,64 @@ async function deleteNote() {
     noteDraft.value = ''
     noteSaved.value = ''
     noteConfirmDelete.value = false
-    noteMessage.value = '笔记已删除'
+    noteMessage.value = t('detail.noteDeleted')
   } catch (err) {
-    noteError.value = authErrorMessage(err, '删除失败，请稍后再试')
+    noteError.value = authErrorMessage(err, t('detail.deleteError'))
   } finally {
     noteSaving.value = false
   }
 }
+
+const allWorksTo = computed(() => localePath({
+  path: '/poems',
+  query: poem.value?.author
+    ? { author_id: String(poem.value.author.id), author: poem.value.author.name }
+    : {},
+}))
 </script>
 
 <template>
   <div>
     <nav class="mb-8 flex items-center gap-2 font-sans text-xs text-muted-foreground">
-      <NuxtLink to="/poems" class="transition-colors hover:text-primary">
-        诗词
+      <NuxtLink :to="localePath('/poems')" class="transition-colors hover:text-primary">
+        {{ t('detail.breadcrumb') }}
       </NuxtLink>
+      <template v-if="poem?.author">
+        <span class="text-border">/</span>
+        <NuxtLink :to="localePath(`/authors/${poem.author.id}`)" class="transition-colors hover:text-primary">
+          {{ poem.author.name }}
+        </NuxtLink>
+      </template>
       <span class="text-border">/</span>
-      <span>{{ authorName }}</span>
-      <span class="text-border">/</span>
-      <span class="truncate text-foreground/70">{{ poem?.title ?? parsedTitle }}</span>
+      <span class="truncate text-foreground/70">{{ poem?.title ?? t('common.loading') }}</span>
     </nav>
 
     <PoetryErrorState
       v-if="error"
-      :title="error.statusMessage || '没有加载出来'"
+      :title="error.statusMessage || t('common.loadError')"
       @retry="refresh"
     />
 
     <PoetryEmptyState
       v-else-if="status === 'pending' && !poem"
-      title="正在取卷"
-      description="稍候片刻"
+      :title="t('detail.loadingTitle')"
+      :description="t('detail.loadingDesc')"
     />
 
     <PoetryEmptyState
       v-else-if="!poem"
-      title="没有找到这首诗"
-      description="链接可能已经失效，可以回到诗词列表重新找找"
+      :title="t('detail.notFoundTitle')"
+      :description="t('detail.notFoundDesc')"
     >
-      <NuxtLink to="/poems" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
-        浏览诗词
+      <NuxtLink :to="localePath('/poems')" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
+        {{ t('detail.browse') }}
       </NuxtLink>
     </PoetryEmptyState>
 
     <article v-else class="mx-auto max-w-3xl">
       <header class="text-center">
         <p class="eyebrow">
-          {{ poem.type?.name ?? '古典诗词' }}
+          {{ poem.type?.name ?? t('detail.typeFallback') }}
         </p>
         <h1 class="mt-4 font-serif text-3xl font-semibold tracking-[0.14em] text-foreground md:text-[2.75rem] md:leading-tight">
           {{ poem.title }}
@@ -265,7 +296,7 @@ async function deleteNote() {
         <div class="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 font-sans text-sm text-muted-foreground">
           <NuxtLink
             v-if="poem.author"
-            :to="`/authors/${poem.author.id}`"
+            :to="localePath(`/authors/${poem.author.id}`)"
             class="group inline-flex items-center gap-2 transition-colors hover:text-primary"
           >
             <span class="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card font-serif text-[11px] text-foreground/70 transition-colors group-hover:border-primary/35 group-hover:text-primary">
@@ -273,17 +304,17 @@ async function deleteNote() {
             </span>
             <span class="font-serif text-[15px] text-foreground/85">{{ poem.author.name }}</span>
           </NuxtLink>
-          <span v-else class="font-serif text-[15px] text-foreground/85">佚名</span>
+          <span v-else class="font-serif text-[15px] text-foreground/85">{{ t('common.unknownAuthor') }}</span>
 
           <template v-if="poem.dynasty">
             <span class="text-border">·</span>
-            <NuxtLink :to="`/dynasties/${poem.dynasty.id}`" class="transition-colors hover:text-primary">
+            <NuxtLink :to="localePath(`/dynasties/${poem.dynasty.id}`)" class="transition-colors hover:text-primary">
               {{ poem.dynasty.name }}
             </NuxtLink>
           </template>
           <template v-if="poem.type">
             <span class="text-border">·</span>
-            <NuxtLink :to="`/types/${poem.type.id}`" class="transition-colors hover:text-primary">
+            <NuxtLink :to="localePath(`/types/${poem.type.id}`)" class="transition-colors hover:text-primary">
               {{ poem.type.name }}
             </NuxtLink>
           </template>
@@ -307,7 +338,7 @@ async function deleteNote() {
           <span class="h-px w-8 bg-border" />
         </div>
         <div class="relative mt-5 flex justify-center">
-          <PoetrySeal text="诗" size="sm" class="-rotate-6" />
+          <PoetrySeal :text="t('site.sealPoem')" size="sm" class="-rotate-6" />
         </div>
       </div>
 
@@ -322,7 +353,7 @@ async function deleteNote() {
           @click="toggleFavorite"
         >
           <component :is="favorited ? BookmarkCheck : Bookmark" class="h-4 w-4" />
-          {{ favorited ? '已收藏' : '收藏' }}
+          {{ favorited ? t('detail.favorited') : t('detail.favorite') }}
         </button>
         <button
           type="button"
@@ -331,41 +362,41 @@ async function deleteNote() {
           @click="drawSameAuthor"
         >
           <RefreshCw class="h-3.5 w-3.5" :class="drawing ? 'animate-spin' : ''" />
-          {{ drawing ? '正在抽诗' : '同作者再抽一首' }}
+          {{ drawing ? t('detail.drawing') : t('detail.draw') }}
         </button>
         <NuxtLink
           v-if="poem.author"
-          :to="{ path: '/poems', query: { author: poem.author.name } }"
+          :to="allWorksTo"
           class="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep"
         >
-          该作者全部作品
+          {{ t('detail.allWorks') }}
           <ArrowRight class="h-3.5 w-3.5" />
         </NuxtLink>
       </div>
 
       <p v-if="drawFailed" class="mt-3 text-center font-sans text-xs text-muted-foreground">
-        这次没有抽到，稍后再试
+        {{ t('detail.drawFailed') }}
       </p>
       <p v-if="favError" class="mt-3 text-center font-sans text-xs text-primary">
         {{ favError }}
       </p>
 
-      <PoetryPoemInsight v-if="poem" :poem="poem" />
+      <PoetryPoemInsight v-if="poem" :poem="poem" :lang="lang" />
 
       <section class="mt-10 rounded-2xl border border-border/80 bg-card/70 p-5 md:p-6">
         <div class="flex items-center gap-2.5">
           <span class="h-4 w-1 rounded-full bg-primary" />
           <p class="eyebrow">
-            Notes · 我的笔记
+            {{ t('detail.notesEyebrow') }}
           </p>
         </div>
 
         <template v-if="!user">
           <p class="mt-3 font-sans text-sm leading-7 text-muted-foreground">
-            <NuxtLink :to="{ path: '/login', query: { redirect: route.fullPath } }" class="text-primary transition-opacity hover:opacity-80">
-              登录
+            <NuxtLink :to="{ path: localePath('/login'), query: { redirect: route.fullPath } }" class="text-primary transition-opacity hover:opacity-80">
+              {{ t('detail.loginHintPrefix') }}
             </NuxtLink>
-            后可以收藏这首诗，并写下属于你的笔记。
+            {{ t('detail.loginHint') }}
           </p>
         </template>
 
@@ -374,7 +405,7 @@ async function deleteNote() {
             v-model="noteDraft"
             rows="4"
             maxlength="2000"
-            placeholder="写下你读这首诗的所感……"
+            :placeholder="t('detail.notePlaceholder')"
             class="mt-4 w-full resize-y rounded-xl border border-border bg-background px-4 py-3 font-serif text-[15px] leading-8 text-foreground outline-none transition-colors placeholder:text-muted-foreground/55 focus:border-primary/45 focus:ring-2 focus:ring-primary/10"
             @input="onNoteInput"
           />
@@ -401,7 +432,7 @@ async function deleteNote() {
                 :disabled="noteSaving"
                 @click="deleteNote"
               >
-                {{ noteConfirmDelete ? '确认删除' : '删除笔记' }}
+                {{ noteConfirmDelete ? t('detail.confirmDelete') : t('detail.deleteNote') }}
               </button>
               <button
                 type="button"
@@ -409,7 +440,7 @@ async function deleteNote() {
                 :disabled="noteSaving"
                 @click="saveNote"
               >
-                {{ noteSaving ? '保存中…' : noteSaved ? '更新笔记' : '保存笔记' }}
+                {{ noteSaving ? t('detail.savingNote') : noteSaved ? t('detail.updateNote') : t('detail.saveNote') }}
               </button>
             </div>
           </div>

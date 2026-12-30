@@ -1,7 +1,13 @@
 import type { PoetryTypeListResponse } from '#shared/types/poetry'
+import { normalizePoetryLang } from '../../utils/poemDb'
+import { listTypeResponse } from '../../utils/poemRepository'
+import { pickQuery, poetryCacheKey } from '../../utils/poetryApi'
 
 export default cachedEventHandler(
-  async (event) => poetryFetch<PoetryTypeListResponse>('/types', pickQuery(event, ['lang'])),
+  (event): PoetryTypeListResponse => {
+    const query = pickQuery(event, ['lang'])
+    return listTypeResponse(normalizePoetryLang(query.lang))
+  },
   {
     maxAge: 60 * 60,
     swr: true,

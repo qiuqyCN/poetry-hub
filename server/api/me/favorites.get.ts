@@ -1,5 +1,8 @@
+import { normalizePoetryLang } from '../../utils/poemDb'
+
 export default defineEventHandler((event) => {
   const user = requireUser(event)
+  const lang = normalizePoetryLang(getQuery(event).lang)
   const { page, pageSize, offset } = getPaging(event)
   const db = useDb()
   const total = countRows('favorites', user.id)
@@ -12,7 +15,7 @@ export default defineEventHandler((event) => {
   `).all(user.id, pageSize, offset) as unknown as FavoriteRow[]
 
   return {
-    data: rows.map(mapFavorite),
+    data: rows.map(row => mapFavorite(row, lang)),
     pagination: pagingMeta(page, pageSize, total),
   }
 })

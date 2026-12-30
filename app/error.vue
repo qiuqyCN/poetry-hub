@@ -4,22 +4,26 @@ import { ArrowRight } from '@lucide/vue'
 
 const props = defineProps<{ error: NuxtError }>()
 
+const { t } = useI18n()
+const localePath = useLocalePath()
+
 const isNotFound = computed(() => props.error.statusCode === 404)
-const title = computed(() => (isNotFound.value ? '此页如烟，已随风去' : '页面暂时走神了'))
-const description = computed(() =>
-  isNotFound.value
-    ? '你要找的内容不存在，不妨回到首页，再翻一卷诗书。'
-    : '服务暂时不可用，请稍后再来。',
-)
+const title = computed(() => (isNotFound.value ? t('error.notFoundHeading') : t('error.errorHeading')))
+const description = computed(() => (isNotFound.value ? t('error.notFoundDesc') : t('error.errorDesc')))
+
+useHead(() => ({
+  title: isNotFound.value ? t('error.notFoundTitle') : t('error.errorTitle'),
+  meta: [{ name: 'robots', content: 'noindex,nofollow' }],
+}))
 
 function goHome() {
-  clearError({ redirect: '/' })
+  clearError({ redirect: localePath('/') })
 }
 </script>
 
 <template>
   <div class="relative z-10 flex min-h-screen flex-col items-center justify-center px-6 py-16 text-center">
-    <PoetrySeal text="诗" size="lg" class="-rotate-3" />
+    <PoetrySeal :text="t('site.sealPoem')" size="lg" class="-rotate-3" />
     <p class="eyebrow mt-8">
       Error · {{ error.statusCode }}
     </p>
@@ -34,7 +38,7 @@ function goHome() {
       class="mt-8 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 font-sans text-sm text-primary-foreground transition-colors hover:bg-vermilion-deep"
       @click="goHome"
     >
-      回到首页
+      {{ t('error.backHome') }}
       <ArrowRight class="h-4 w-4" />
     </button>
   </div>

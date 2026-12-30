@@ -6,7 +6,15 @@ import { poemPath } from '#shared/utils/poem'
 
 definePageMeta({ middleware: 'auth' })
 
-useHead({ title: '我的笔记' })
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang, dateLocale, formatNumber } = usePoetryLang()
+
+usePageSeo({
+  title: () => t('notes.seoTitle'),
+  description: () => t('notes.seoDescription'),
+  noindex: true,
+})
 
 const PAGE_SIZE = 10
 const route = useRoute()
@@ -16,13 +24,17 @@ const page = computed(() => {
   return Math.max(Number(typeof value === 'string' ? value : '') || 1, 1)
 })
 
-const query = computed(() => ({ page: page.value, page_size: PAGE_SIZE }))
+const query = computed(() => ({ page: page.value, page_size: PAGE_SIZE, lang: lang.value }))
 
 const { data, status, error, refresh } = await useFetch<NoteListResponse>('/api/me/notes', {
-  key: 'me-notes',
+  key: computed(() => `me-notes:${lang.value}`),
   query,
-  watch: [query],
+  watch: [lang, query],
 })
+
+function poemTo(poem: NoteEntry['poem']) {
+  return poem.id ? localePath(poemPath(poem)) : localePath('/poems')
+}
 
 const editingKey = ref('')
 const draft = ref('')
@@ -55,7 +67,7 @@ async function saveNote(entry: NoteEntry) {
   clearActionError()
   const content = draft.value.trim()
   if (!content) {
-    actionError.value = '笔记内容不能为空'
+    actionError.value = t('notes.emptyError')
     actionErrorKey.value = entry.key
     return
   }
@@ -69,7 +81,7 @@ async function saveNote(entry: NoteEntry) {
     draft.value = ''
     await refresh()
   } catch (err) {
-    actionError.value = authErrorMessage(err, '保存失败，请稍后再试')
+    actionError.value = authErrorMessage(err, t('notes.saveError'))
     actionErrorKey.value = entry.key
   } finally {
     saving.value = false
@@ -90,7 +102,7 @@ async function deleteNote(entry: NoteEntry) {
     if (editingKey.value === entry.key) cancelEdit()
     await refresh()
   } catch (err) {
-    actionError.value = authErrorMessage(err, '删除失败，请稍后再试')
+    actionError.value = authErrorMessage(err, t('notes.deleteError'))
     actionErrorKey.value = entry.key
   } finally {
     pendingKey.value = ''
@@ -99,7 +111,7 @@ async function deleteNote(entry: NoteEntry) {
 
 function goPage(next: number) {
   cancelEdit()
-  void navigateTo({ path: '/me/notes', query: next > 1 ? { page: String(next) } : {} })
+  void navigateTo({ path: localePath('/me/notes'), query: next > 1 ? { page: String(next) } : {} })
 }
 </script>
 
@@ -109,17 +121,17 @@ function goPage(next: number) {
 
     <header class="mb-7">
       <p class="eyebrow">
-        Notes
+        {{ t('notes.eyebrow') }}
       </p>
       <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
         <h1 class="font-serif text-3xl font-semibold tracking-[0.12em] text-foreground md:text-[2.5rem]">
-          我的笔记
+          {{ t('notes.title') }}
         </h1>
         <p class="pb-1.5 font-sans text-sm text-muted-foreground">
           <template v-if="data">
-            共
-            <span class="font-serif text-base font-medium text-foreground">{{ data.pagination.total.toLocaleString('zh-CN') }}</span>
-            篇
+            {{ t('notes.totalPrefix') }}
+            <span class="font-serif text-base font-medium text-foreground">{{ formatNumber(data.pagination.total) }}</span>
+            {{ t('notes.noteUnit') }}
           </template>
         </p>
       </div>
@@ -127,7 +139,7 @@ function goPage(next: number) {
 
     <PoetryErrorState
       v-if="error"
-      :title="error.statusMessage || '没有加载出来'"
+      :title="error.statusMessage || t('common.loadError')"
       @retry="refresh"
     />
 
@@ -137,11 +149,11 @@ function goPage(next: number) {
 
     <PoetryEmptyState
       v-else-if="!data?.data.length"
-      title="还没有写下笔记"
-      description="在诗词详情页写下你的所感，笔记会汇总在这里"
+      :title="t('notes.emptyTitle')"
+      :description="t('notes.emptyDesc')"
     >
-      <NuxtLink to="/poems" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
-        去翻诗词
+      <NuxtLink :to="localePath('/poems')" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
+        {{ t('common.goPoems') }}
       </NuxtLink>
     </PoetryEmptyState>
 
@@ -153,14 +165,14 @@ function goPage(next: number) {
           class="rounded-2xl border border-border/80 bg-card p-5 md:p-6"
         >
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <NuxtLink :to="poemPath(entry.poem)" class="group min-w-0">
+            <NuxtLink :to="poemTo(entry.poem)" class="group min-w-0">
               <h3 class="font-serif text-lg font-semibold tracking-[0.04em] text-foreground transition-colors group-hover:text-primary">
                 {{ entry.poem.title }}
               </h3>
               <p class="mt-1.5 font-sans text-[11px] tracking-[0.14em] text-muted-foreground">
-                {{ entry.poem.author?.name ?? '佚名' }}
+                {{ entry.poem.author?.name ?? t('common.unknownAuthor') }}
                 <template v-if="entry.poem.dynasty?.name"> · {{ entry.poem.dynasty.name }}</template>
-                · 更新于 {{ formatDateTime(entry.updatedAt) }}
+                · {{ t('common.updatedAt', { date: formatDateTime(entry.updatedAt, dateLocale) }) }}
               </p>
             </NuxtLink>
 
@@ -172,14 +184,14 @@ function goPage(next: number) {
                   :disabled="saving"
                   @click="saveNote(entry)"
                 >
-                  {{ saving ? '保存中…' : '保存' }}
+                  {{ saving ? t('common.saving') : t('common.save') }}
                 </button>
                 <button
                   type="button"
                   class="rounded-full border border-border px-4 py-1.5 text-foreground/75 transition-colors hover:text-foreground"
                   @click="cancelEdit"
                 >
-                  取消
+                  {{ t('common.cancel') }}
                 </button>
               </template>
               <template v-else>
@@ -189,7 +201,7 @@ function goPage(next: number) {
                   @click="startEdit(entry)"
                 >
                   <PenLine class="h-3 w-3" />
-                  编辑
+                  {{ t('common.edit') }}
                 </button>
                 <button
                   type="button"
@@ -201,7 +213,7 @@ function goPage(next: number) {
                   @click="deleteNote(entry)"
                 >
                   <Trash2 class="h-3 w-3" />
-                  {{ pendingKey === entry.key ? '删除中…' : deleteConfirmKey === entry.key ? '确认删除' : '删除' }}
+                  {{ pendingKey === entry.key ? t('common.deleting') : deleteConfirmKey === entry.key ? t('common.confirmDelete') : t('common.delete') }}
                 </button>
               </template>
             </div>

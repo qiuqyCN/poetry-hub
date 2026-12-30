@@ -1,6 +1,8 @@
 import type { InsightResponse } from '#shared/types/insight'
+import type { PoetryLang } from '#shared/types/poetry'
 import { createError, isError } from 'h3'
 import { findInsight, generateInsight, getDailyInsightLimit, getInflightInsight, getInsightConfig } from '../../utils/insight'
+import { normalizePoetryLang } from '../../utils/poemDb'
 
 const MAX_POEM_CHARS = 4000
 const HOUR_MS = 60 * 60_000
@@ -12,9 +14,10 @@ const USER_LIMIT = 20
 export default defineEventHandler(async (event): Promise<InsightResponse> => {
   const body = await readBody<Record<string, unknown>>(event).catch(() => ({}))
   const poem = parsePoemSnapshot(body?.poem)
+  const lang: PoetryLang = normalizePoetryLang(body?.lang)
 
   // 缓存命中直接返回，不调用模型也不占用额度
-  const cached = findInsight(poem)
+  const cached = findInsight(poem, lang)
   if (cached) return { data: cached }
 
   if (poem.content.join('').length > MAX_POEM_CHARS) {
@@ -34,7 +37,7 @@ export default defineEventHandler(async (event): Promise<InsightResponse> => {
   }
 
   // 同一首诗正在生成时直接复用，不重复占用额度
-  const pending = getInflightInsight(poem)
+  const pending = getInflightInsight(poem, lang)
   if (!pending) {
     // 游客按 IP 限额，登录用户按账号限额，另加全局每日保护上限
     const user = getSessionUser(event)
@@ -47,7 +50,7 @@ export default defineEventHandler(async (event): Promise<InsightResponse> => {
   }
 
   try {
-    const insight = await (pending ?? generateInsight(poem))
+    const insight = await (pending ?? generateInsight(poem, lang))
     return { data: insight }
   } catch (err) {
     if (isError(err)) throw err

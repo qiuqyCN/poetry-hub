@@ -6,6 +6,8 @@ const props = defineProps<{
   totalPages: number
 }>()
 
+const { t } = useI18n()
+
 const emit = defineEmits<{ change: [page: number] }>()
 
 const total = computed(() => Math.max(props.totalPages, 1))
@@ -20,7 +22,7 @@ const total = computed(() => Math.max(props.totalPages, 1))
       @click="emit('change', page - 1)"
     >
       <ChevronRight class="h-4 w-4 rotate-180" />
-      上一页
+      {{ t('common.prev') }}
     </button>
     <p class="font-serif text-sm tracking-[0.12em] text-muted-foreground">
       <span class="text-foreground">{{ page }}</span>
@@ -33,7 +35,7 @@ const total = computed(() => Math.max(props.totalPages, 1))
       :disabled="page >= total"
       @click="emit('change', page + 1)"
     >
-      下一页
+      {{ t('common.next') }}
       <ChevronRight class="h-4 w-4" />
     </button>
   </div>

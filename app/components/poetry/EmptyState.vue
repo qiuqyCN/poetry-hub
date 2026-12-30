@@ -1,14 +1,10 @@
 <script setup lang="ts">
-withDefaults(
-  defineProps<{
-    title?: string
-    description?: string
-  }>(),
-  {
-    title: '这里什么都没有',
-    description: '',
-  },
-)
+defineProps<{
+  title?: string
+  description?: string
+}>()
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -17,10 +13,10 @@ withDefaults(
       空
     </span>
     <p class="mt-5 font-serif text-lg tracking-[0.06em] text-foreground/85">
-      {{ title }}
+      {{ title ?? t('common.emptyTitle') }}
     </p>
-    <p v-if="description" class="mt-2 max-w-sm font-sans text-sm leading-6 text-muted-foreground">
-      {{ description }}
+    <p v-if="description ?? t('common.emptyDesc')" class="mt-2 max-w-sm font-sans text-sm leading-6 text-muted-foreground">
+      {{ description ?? t('common.emptyDesc') }}
     </p>
     <slot />
   </div>

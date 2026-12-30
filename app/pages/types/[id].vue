@@ -1,136 +1,345 @@
 <script setup lang="ts">
-import type { PoemListResponse, PoetryTypeListResponse } from '#shared/types/poetry'
+import type { DynastyListResponse, PoemListResponse, PoetryTypeListResponse } from '#shared/types/poetry'
 import { poemKey } from '#shared/utils/poem'
 
 const route = useRoute()
-const { hasPrev, goNext, goPrev } = useCursorPager()
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { lang, formatNumber } = usePoetryLang()
+const siteUrl = useSiteUrl()
 
-const id = computed(() => String(route.params.id ?? ''))
-const after = computed(() => {
-  const value = route.query.after
+const PAGE_SIZE = 24
+
+const typeId = computed(() => String(route.params.id ?? ''))
+
+function text(key: string) {
+  const value = route.query[key]
   return typeof value === 'string' ? value : ''
+}
+
+const filters = computed(() => {
+  const scopeValue = text('scope')
+  const scope: 'all' | 'title' | 'content' = ['all', 'title', 'content'].includes(scopeValue)
+    ? scopeValue as 'all' | 'title' | 'content'
+    : 'all'
+  return {
+    dynastyId: text('dynasty_id'),
+    dynastyName: text('dynasty'),
+    author: text('author'),
+    authorId: text('author_id'),
+    q: text('q').trim(),
+    scope,
+    page: Math.max(Number(text('page')) || 1, 1),
+    after: text('after'),
+  }
 })
 
-const { data: list } = await useFetch<PoetryTypeListResponse>('/api/poetry/types', {
-  key: 'poetry-types-list',
-})
+const hasKeyword = computed(() => Boolean(filters.value.q))
+const hasFilter = computed(() => Boolean(
+  filters.value.dynastyId || filters.value.dynastyName
+  || filters.value.author || filters.value.authorId || filters.value.q,
+))
 
-const poetryType = computed(() => (list.value?.data ?? []).find(item => String(item.id) === id.value) ?? null)
-
-const { data, status, error, refresh } = await useAsyncData(
-  () => `type-poems:${id.value}:${after.value}`,
-  () => {
-    const item = poetryType.value
-    if (!item) return Promise.resolve(null)
-    return $fetch<PoemListResponse>('/api/poetry/poems', {
-      query: { type_name: item.name, page_size: 24, after: after.value || undefined },
-    })
-  },
-  { watch: [id, after] },
+const { data: types, error: typesError } = await useAsyncData(
+  () => `types-page-types:${lang.value}`,
+  () => $fetch<PoetryTypeListResponse>('/api/poetry/types', { query: { lang: lang.value } }),
+)
+const { data: dynasties } = await useAsyncData(
+  () => `types-page-dynasties:${lang.value}`,
+  () => $fetch<DynastyListResponse>('/api/poetry/dynasties', { query: { lang: lang.value } }),
 )
 
-useHead(() => ({
-  title: poetryType.value?.name ?? '体裁',
-  meta: [
-    {
-      name: 'description',
-      content: poetryType.value
-        ? `${poetryType.value.name}，共 ${poetryType.value.poem_count.toLocaleString('zh-CN')} 首`
-        : '诗词文库体裁',
-    },
-  ],
+const currentType = computed(() =>
+  (types.value?.data ?? []).find(item => String(item.id) === typeId.value) ?? null,
+)
+
+const query = computed(() => ({
+  lang: lang.value,
+  page_size: PAGE_SIZE,
+  type_id: typeId.value,
+  dynasty_id: filters.value.dynastyId || undefined,
+  dynasty: filters.value.dynastyId ? undefined : filters.value.dynastyName || undefined,
+  author: filters.value.author || undefined,
+  author_id: filters.value.authorId || undefined,
+  q: filters.value.q || undefined,
+  scope: hasKeyword.value ? filters.value.scope : undefined,
+  page: hasKeyword.value ? filters.value.page : undefined,
+  after: hasKeyword.value ? undefined : filters.value.after || undefined,
 }))
+
+const { data, status, error, refresh } = await useAsyncData(
+  () => `type-poems:${JSON.stringify(query.value)}`,
+  async () => {
+    if (!currentType.value) return null
+    return $fetch<PoemListResponse>('/api/poetry/poems', { query: query.value })
+  },
+  { watch: [query, currentType] },
+)
+
+const dynastyOptions = computed(() =>
+  (dynasties.value?.data ?? [])
+    .filter(item => item.poem_count > 0)
+    .sort((a, b) => b.poem_count - a.poem_count),
+)
+const dynastyChips = computed(() => dynastyOptions.value.map(item => ({ label: item.name, value: String(item.id) })))
+
+const selectedDynastyName = computed(() => {
+  if (filters.value.dynastyId) {
+    return dynastyOptions.value.find(item => String(item.id) === filters.value.dynastyId)?.name ?? ''
+  }
+  return filters.value.dynastyName
+})
+
+const summaryItems = computed(() => {
+  const items: { key: string; label: string; value: string }[] = []
+  if (selectedDynastyName.value) {
+    items.push({ key: 'dynasty', label: t('filter.dynasty'), value: selectedDynastyName.value })
+  }
+  if (filters.value.author || filters.value.authorId) {
+    items.push({ key: 'author', label: t('filter.author'), value: filters.value.author || `#${filters.value.authorId}` })
+  }
+  if (filters.value.q) {
+    items.push({ key: 'q', label: t('filter.keyword'), value: filters.value.q })
+  }
+  return items
+})
+
+usePageSeo({
+  title: () => currentType.value?.name ?? t('types.seoItemFallback'),
+  description: () => currentType.value
+    ? t('types.seoItemDescription', {
+        name: currentType.value.name,
+        count: formatNumber(currentType.value.poem_count),
+      })
+    : t('types.seoItemDescriptionFallback'),
+  path: () => route.fullPath,
+  jsonLd: () => currentType.value
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: `${currentType.value.name} · ${t('site.name')}`,
+        description: t('types.seoItemDescription', {
+          name: currentType.value.name,
+          count: formatNumber(currentType.value.poem_count),
+        }),
+        inLanguage: lang.value,
+        url: `${siteUrl.value}${route.fullPath}`,
+        isPartOf: { '@type': 'WebSite', name: t('site.name'), url: siteUrl.value },
+      }
+    : null,
+})
+
+function setDynasty(value: string) {
+  pushFilter({ dynasty_id: value || undefined, dynasty: undefined })
+}
+
+function setAuthor(value: { id: number; name: string } | null) {
+  if (!value) {
+    pushFilter({ author_id: undefined, author: undefined })
+    return
+  }
+  pushFilter({ author_id: String(value.id), author: value.name })
+}
+
+const { resetCursors, pushQuery, hasPrev, goNext, goPrev } = useCursorPager()
+
+function pushFilter(patch: Record<string, string | undefined>) {
+  resetCursors()
+  pushQuery({ ...patch, after: undefined, page: undefined })
+}
+
+function searchKeyword(value: { q: string; scope: 'all' | 'title' | 'content' }) {
+  resetCursors()
+  pushQuery({
+    q: value.q || undefined,
+    scope: value.q && value.scope !== 'all' ? value.scope : undefined,
+    page: undefined,
+    after: undefined,
+  })
+}
+
+function clearKeyword() {
+  resetCursors()
+  pushQuery({ q: undefined, scope: undefined, page: undefined, after: undefined })
+}
+
+function removeFilter(key: string) {
+  if (key === 'q') {
+    clearKeyword()
+    return
+  }
+  if (key === 'author') {
+    pushFilter({ author_id: undefined, author: undefined })
+    return
+  }
+  if (key === 'dynasty') {
+    pushFilter({ dynasty_id: undefined, dynasty: undefined })
+  }
+}
+
+function clearFilters() {
+  resetCursors()
+  void navigateTo(localePath(`/types/${typeId.value}`))
+}
+
+function goPage(next: number) {
+  pushQuery({ page: next > 1 ? String(next) : undefined })
+}
 </script>
 
 <template>
   <div>
     <nav class="mb-8 flex items-center gap-2 font-sans text-xs text-muted-foreground">
-      <NuxtLink to="/types" class="transition-colors hover:text-primary">
-        体裁
+      <NuxtLink :to="localePath('/')" class="transition-colors hover:text-primary">
+        {{ t('nav.poems') }}
       </NuxtLink>
       <span class="text-border">/</span>
-      <span class="text-foreground/70">{{ poetryType?.name ?? id }}</span>
+      <NuxtLink :to="localePath('/types')" class="transition-colors hover:text-primary">
+        {{ t('types.seoTitle') }}
+      </NuxtLink>
+      <span class="text-border">/</span>
+      <span class="truncate text-foreground/70">{{ currentType?.name ?? typeId }}</span>
     </nav>
 
+    <PoetryErrorState
+      v-if="typesError"
+      :title="t('types.errorTitle')"
+      @retry="refresh"
+    />
+
     <PoetryEmptyState
-      v-if="!poetryType"
-      title="没有找到这个体裁"
-      description="编号可能已经失效，回到体裁列表重新看看"
+      v-else-if="!currentType"
+      :title="t('types.errorTitle')"
+      :description="t('types.errorDesc')"
     >
-      <NuxtLink to="/types" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
-        体裁列表
+      <NuxtLink :to="localePath('/types')" class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80">
+        {{ t('types.listLink') }}
       </NuxtLink>
     </PoetryEmptyState>
 
     <template v-else>
-      <header class="ink-panel relative overflow-hidden rounded-3xl px-7 py-9 text-paper md:px-11 md:py-12">
-        <span class="pointer-events-none absolute -right-2 -top-10 select-none font-serif text-[12rem] font-semibold leading-none text-white/[0.055] md:text-[15rem]">
-          {{ poetryType.name.slice(0, 1) }}
-        </span>
-
-        <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
-          <PoetrySeal :text="poetryType.name.slice(0, 1)" size="lg" class="-rotate-3" />
+      <header class="mb-8">
+        <p class="eyebrow">
+          {{ t('types.eyebrow') }}
+        </p>
+        <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 class="font-serif text-3xl font-semibold tracking-[0.16em] text-paper md:text-4xl">
-              {{ poetryType.name }}
+            <h1 class="font-serif text-3xl font-semibold tracking-[0.12em] text-foreground md:text-[2.5rem]">
+              {{ currentType.name }}
             </h1>
-            <div class="mt-3 flex flex-wrap items-center gap-2.5 font-sans text-xs text-paper/65">
-              <span class="rounded-full border border-paper/20 bg-white/5 px-3 py-1 tracking-[0.18em]">
-                {{ poetryType.category }}
-              </span>
-              <span class="tracking-[0.1em]">
-                收录
-                <span class="font-serif text-sm text-paper">{{ poetryType.poem_count.toLocaleString('zh-CN') }}</span>
-                首
-              </span>
-              <template v-if="poetryType.lines">
-                <span class="text-paper/25">·</span>
-                <span>{{ poetryType.lines }} 句</span>
-              </template>
-              <template v-if="poetryType.chars_per_line">
-                <span class="text-paper/25">·</span>
-                <span>每句 {{ poetryType.chars_per_line }} 字</span>
-              </template>
-            </div>
+            <p v-if="currentType.description" class="mt-2 font-sans text-sm leading-7 text-muted-foreground">
+              {{ currentType.description }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pb-1 font-sans text-xs text-muted-foreground">
+            <span class="rounded-full border border-border/80 bg-card/70 px-3 py-1">
+              {{ t('types.collected') }}
+              <span class="font-serif text-sm text-foreground/85">{{ formatNumber(currentType.poem_count) }}</span>
+              {{ t('common.poemUnit') }}
+            </span>
+            <span v-if="currentType.lines" class="rounded-full border border-border/80 bg-card/70 px-3 py-1">
+              {{ t('types.lines', { count: currentType.lines }) }}
+            </span>
+            <span v-if="currentType.chars_per_line" class="rounded-full border border-border/80 bg-card/70 px-3 py-1">
+              {{ t('types.charsPerLine', { count: currentType.chars_per_line }) }}
+            </span>
           </div>
         </div>
-
-        <p v-if="poetryType.description" class="relative mt-7 max-w-3xl border-t border-paper/10 pt-6 font-serif text-[15px] leading-8 text-paper/75">
-          {{ poetryType.description }}
-        </p>
       </header>
 
-      <section class="mt-12">
-        <PoetrySectionHeading title="收录诗词" kicker="Poems" />
-
-        <PoetryErrorState
-          v-if="error"
-          :title="error.statusMessage || '没有加载出来'"
-          @retry="refresh"
+      <div class="mb-7 space-y-4 rounded-2xl border border-border/80 bg-card/70 p-4 md:p-5">
+        <PoetryFilterChips
+          :label="t('filter.dynasty')"
+          :options="dynastyChips"
+          :model-value="filters.dynastyId || ''"
+          @update:model-value="setDynasty"
         />
 
-        <div v-else-if="status === 'pending' && !data" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <PoetryPoemCardSkeleton v-for="index in 9" :key="index" />
+        <div class="h-px bg-border/60" />
+
+        <PoetryAuthorPicker
+          :author-name="filters.author"
+          :dynasty="selectedDynastyName"
+          @change="setAuthor"
+        />
+
+        <div class="h-px bg-border/60" />
+
+        <PoetryKeywordSearch
+          :q="filters.q"
+          :scope="filters.scope"
+          :loading="status === 'pending'"
+          @search="searchKeyword"
+          @clear="clearKeyword"
+        />
+
+        <PoetryFilterSummary :items="summaryItems" @remove="removeFilter" @clear="clearFilters" />
+      </div>
+
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="h-6 w-1 rounded-full bg-primary" />
+          <div>
+            <p class="eyebrow mb-1.5 leading-none">
+              {{ t('types.sectionKicker') }}
+            </p>
+            <h2 class="font-serif text-xl font-semibold tracking-[0.14em] text-foreground md:text-[22px]">
+              {{ t('types.sectionTitle') }}
+            </h2>
+          </div>
+        </div>
+        <p v-if="data" class="pb-0.5 font-sans text-sm text-muted-foreground">
+          {{ hasKeyword ? t('types.filteredPrefix') : t('poems.countPrefix') }}
+          <span class="font-serif text-base font-medium text-foreground">{{ formatNumber(data.pagination.total) }}</span>
+          {{ t('common.poemUnit') }}
+        </p>
+      </div>
+
+      <PoetryErrorState
+        v-if="error"
+        :title="error.statusMessage || t('common.loadError')"
+        @retry="refresh"
+      />
+
+      <div v-else-if="status === 'pending' && !data" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <PoetryPoemCardSkeleton v-for="index in 9" :key="index" />
+      </div>
+
+      <PoetryEmptyState
+        v-else-if="!data?.data.length"
+        :title="hasKeyword || hasFilter ? t('types.emptyFilteredTitle') : t('types.emptyTitle')"
+        :description="hasKeyword || hasFilter ? t('poems.emptyDesc') : t('types.emptyDesc')"
+      >
+        <button
+          v-if="hasFilter"
+          type="button"
+          class="mt-5 font-sans text-sm font-medium text-primary transition-opacity hover:opacity-80"
+          @click="clearFilters"
+        >
+          {{ t('common.clearFilters') }}
+        </button>
+      </PoetryEmptyState>
+
+      <template v-else-if="data">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <PoetryPoemCard v-for="poem in data.data" :key="poemKey(poem)" :poem="poem" compact />
         </div>
 
-        <PoetryEmptyState
-          v-else-if="data && !data.data.length"
-          title="这个体裁还没有收录诗词"
+        <PoetryPager
+          v-if="hasKeyword"
+          :page="filters.page"
+          :total-pages="data.pagination.total_pages ?? 1"
+          @change="goPage"
         />
-
-        <template v-else-if="data">
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <PoetryPoemCard v-for="poem in data.data" :key="poemKey(poem)" :poem="poem" compact />
-          </div>
-          <PoetryCursorNav
-            :has-prev="hasPrev"
-            :has-next="Boolean(data.pagination.next_cursor)"
-            :disabled="status === 'pending'"
-            @prev="goPrev"
-            @next="goNext(data.pagination.next_cursor)"
-          />
-        </template>
-      </section>
+        <PoetryCursorNav
+          v-else
+          :has-prev="hasPrev"
+          :has-next="Boolean(data.pagination.next_cursor)"
+          :disabled="status === 'pending'"
+          @prev="goPrev"
+          @next="goNext(data.pagination.next_cursor)"
+        />
+      </template>
     </template>
   </div>
 </template>

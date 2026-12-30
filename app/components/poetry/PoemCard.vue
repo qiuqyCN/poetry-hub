@@ -12,10 +12,13 @@ const props = withDefaults(
   { compact: false },
 )
 
+const { t } = useI18n()
+const localePath = useLocalePath()
+
 const lines = computed(() => props.poem.content.slice(0, props.compact ? 2 : 4))
 const hasMore = computed(() => props.poem.content.length > lines.value.length)
 const meta = computed(() => {
-  const parts = [props.poem.author?.name ?? '佚名']
+  const parts = [props.poem.author?.name ?? t('common.unknownAuthor')]
   if (props.poem.dynasty?.name) parts.push(props.poem.dynasty.name)
   return parts.join(' · ')
 })
@@ -23,7 +26,7 @@ const meta = computed(() => {
 
 <template>
   <NuxtLink
-    :to="poemPath(poem)"
+    :to="localePath(poemPath(poem))"
     class="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/80 bg-card px-5 py-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lift md:px-6"
   >
     <span class="absolute inset-y-0 left-0 w-[3px] origin-top scale-y-0 bg-primary transition-transform duration-300 group-hover:scale-y-100" />
@@ -46,8 +49,10 @@ const meta = computed(() => {
     </div>
 
     <div class="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-3 font-sans text-[11px] text-muted-foreground">
-      <span class="truncate">{{ poem.type?.name ?? '诗' }}</span>
-      <span v-if="hasMore" class="shrink-0 text-muted-foreground/80">共 {{ poem.content.length }} 句</span>
+      <span class="truncate">{{ poem.type?.name ?? t('detail.typeFallback') }}</span>
+      <span v-if="hasMore" class="shrink-0 text-muted-foreground/80">
+        {{ t('author.poemsCount', { count: poem.content.length }) }}
+      </span>
     </div>
   </NuxtLink>
 </template>

@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { RefreshCw } from '@lucide/vue'
 
-withDefaults(
-  defineProps<{
-    title?: string
-    description?: string
-  }>(),
-  {
-    title: '没有加载出来',
-    description: '换个条件试试，或者稍后再来',
-  },
-)
+defineProps<{
+  title?: string
+  description?: string
+}>()
+
+const { t } = useI18n()
 
 const emit = defineEmits<{ retry: [] }>()
 </script>
@@ -21,10 +17,10 @@ const emit = defineEmits<{ retry: [] }>()
       憾
     </span>
     <p class="mt-5 font-serif text-lg tracking-[0.06em] text-foreground/85">
-      {{ title }}
+      {{ title ?? t('common.loadError') }}
     </p>
     <p class="mt-2 max-w-sm font-sans text-sm leading-6 text-muted-foreground">
-      {{ description }}
+      {{ description ?? t('common.loadErrorDesc') }}
     </p>
     <button
       type="button"
@@ -32,7 +28,7 @@ const emit = defineEmits<{ retry: [] }>()
       @click="emit('retry')"
     >
       <RefreshCw class="h-3.5 w-3.5" />
-      重试
+      {{ t('common.retry') }}
     </button>
   </div>
 </template>

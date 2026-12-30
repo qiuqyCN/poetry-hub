@@ -14,6 +14,9 @@ export function parsePoemSnapshot(input: unknown): Poem {
   if (!input || typeof input !== 'object') throw invalid()
   const raw = input as Record<string, unknown>
 
+  const id = Math.floor(Number(raw.id))
+  if (!Number.isSafeInteger(id) || id <= 0) throw invalid('诗词编号无效')
+
   const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 200) : ''
   if (!title) throw invalid('诗词标题无效')
 
@@ -50,7 +53,7 @@ export function parsePoemSnapshot(input: unknown): Poem {
       }
     : null
 
-  return { title, content, author, dynasty, type }
+  return { id, title, content, author, dynasty, type }
 }
 
 export function getPaging(event: H3Event, defaultSize = 12) {

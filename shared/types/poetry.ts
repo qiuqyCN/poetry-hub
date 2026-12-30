@@ -42,12 +42,16 @@ export interface PoetryTypeWithStats extends PoetryType {
 }
 
 export interface Poem {
+  /** 本地诗词库中的稳定 ID，简繁数据共用同一 ID */
+  id: number
   title: string
   content: string[]
   author: Author | null
   dynasty: Dynasty | null
   type: PoetryType | null
 }
+
+export type PoetryLang = 'zh-Hans' | 'zh-Hant'
 
 export interface Pagination {
   page?: number
@@ -108,7 +112,9 @@ export interface PoemListQuery {
   dynasty_id?: number
   type_id?: number
   type_name?: string
-  lang?: 'zh-Hans' | 'zh-Hant'
+  q?: string
+  scope?: 'all' | 'title' | 'content'
+  lang?: PoetryLang
 }
 
 export interface PoemSearchQuery {
@@ -118,5 +124,5 @@ export interface PoemSearchQuery {
   page_size?: number
   dynasty?: string
   dynasty_id?: number
-  lang?: 'zh-Hans' | 'zh-Hant'
+  lang?: PoetryLang
 }

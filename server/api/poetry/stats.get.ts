@@ -1,15 +1,16 @@
-import type { Statistics, StatisticsResponse } from '#shared/types/poetry'
+import type { StatisticsResponse } from '#shared/types/poetry'
+import { normalizePoetryLang } from '../../utils/poemDb'
+import { getStatistics } from '../../utils/poemRepository'
 
 export default cachedEventHandler(
-  async () => {
-    // 上游 /stats 直接返回统计对象、没有 data 包装，这里统一成文档约定的结构
-    const result = await poetryFetch<Statistics | StatisticsResponse>('/stats')
-    return 'data' in result ? result : { data: result }
+  (event): StatisticsResponse => {
+    const lang = normalizePoetryLang(getQuery(event).lang)
+    return { data: getStatistics(lang) }
   },
   {
     maxAge: 60 * 60,
     swr: true,
     name: 'poetry-stats',
-    getKey: () => 'stats',
+    getKey: (event) => `stats:${normalizePoetryLang(getQuery(event).lang)}`,
   },
 )

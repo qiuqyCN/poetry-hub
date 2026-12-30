@@ -22,9 +22,6 @@ export function usePoetryApi() {
     search: (query: PoemSearchQuery) =>
       $fetch<PoemListResponse>('/api/poetry/search', { query }),
 
-    semantic: (query: { q: string; limit?: number }) =>
-      $fetch<PoemListResponse>('/api/poetry/semantic', { query }),
-
     authors: (query: { page?: number; page_size?: number } = {}) =>
       $fetch<AuthorListResponse>('/api/poetry/authors', { query }),
 
