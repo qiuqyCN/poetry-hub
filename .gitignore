@@ -26,4 +26,3 @@ logs
 # Local poetry database and scratch files
 data
 .tmp
-storage

@@ -57,7 +57,7 @@ cp .env.example .env
 | `PUBLIC_SITE_URL` | 站点公开地址，用于 canonical、sitemap、robots.txt 与分享链接；建议在 `pnpm build` 前配置 |
 | `PORT` / `HOST` | 应用监听端口与地址，默认 `3000` / `127.0.0.1` |
 | `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db` |
-| `APP_DATABASE_PATH` | 账号与缓存数据库路径，默认 `storage/app.db` |
+| `APP_DATABASE_PATH` | 账号与缓存数据库路径，默认 `data/app.db` |
 | `DEEPSEEK_API_KEY` 等 | 译文赏析配置；不填时详情页显示「暂未开放」，已缓存内容仍可展示 |
 | `SMTP_HOST` 等 | 找回密码邮件配置；不填时开发环境返回重置链接，生产环境只记录日志 |
 

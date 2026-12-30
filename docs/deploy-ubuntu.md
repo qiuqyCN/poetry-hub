@@ -87,7 +87,7 @@ sudo -u poetry nano /opt/poetry-hub/.env
 | `PUBLIC_SITE_URL` | 站点对外访问地址，例如 `https://poetry.example.com`，用于找回密码链接、canonical、hreflang、分享链接、`robots.txt` 与 `sitemap.xml`。请在 `pnpm build` 之前设置好 |
 | `PORT` / `HOST` | 应用监听端口与地址，默认 `3000` / `127.0.0.1`，由反向代理转发 |
 | `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db` |
-| `APP_DATABASE_PATH` | 账号、收藏、笔记与赏析缓存数据库路径，默认 `storage/app.db`，需对部署用户可写 |
+| `APP_DATABASE_PATH` | 账号、收藏、笔记与赏析缓存数据库路径，默认 `data/app.db`，需对部署用户可写 |
 | `DEEPSEEK_API_KEY` 等 | 译文赏析密钥，不填则功能显示「暂未开放」 |
 | `SMTP_HOST` 等 | 找回密码邮件配置，不填时生产环境只记录重置链接日志不会发信 |
 
@@ -106,7 +106,7 @@ sudo -u poetry -H bash -lc '
 '
 ```
 
-构建产物在 `/opt/poetry-hub/.output`，运行只需要 Node 与 `.output`，但仍需保留 `data/`、`storage/` 与 `.env`。
+构建产物在 `/opt/poetry-hub/.output`，运行只需要 Node 与 `.output`，但仍需保留 `data/` 与 `.env`。
 
 首次手动验证：
 
@@ -261,11 +261,11 @@ sudo systemctl restart poetry-hub
 sudo systemctl status poetry-hub --no-pager
 ```
 
-账号、收藏、足迹、笔记与赏析缓存保存在 `/opt/poetry-hub/storage/app.db`，升级代码不会丢失。升级前可备份：
+账号、收藏、足迹、笔记与赏析缓存保存在 `/opt/poetry-hub/data/app.db`，升级代码不会丢失。升级前可备份：
 
 ```bash
 sudo systemctl stop poetry-hub
-sudo -u poetry cp -a /opt/poetry-hub/storage/app.db /opt/poetry-hub/storage/app.db.bak-$(date +%F)
+sudo -u poetry cp -a /opt/poetry-hub/data/app.db /opt/poetry-hub/data/app.db.bak-$(date +%F)
 sudo systemctl start poetry-hub
 ```
 

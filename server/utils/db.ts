@@ -6,7 +6,7 @@ import { migratePoemRefs } from './poemRefsMigration'
 let db: DatabaseSync | null = null
 
 function resolveDbPath() {
-  return resolve(process.env.APP_DATABASE_PATH || 'storage/app.db')
+  return resolve(process.env.APP_DATABASE_PATH || 'data/app.db')
 }
 
 /** 应用数据库：用户、会话、收藏、足迹、笔记、重置密码令牌、译文赏析缓存 */
