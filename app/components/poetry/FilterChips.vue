@@ -35,7 +35,7 @@ function chipClass(active: boolean) {
 
 <template>
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-    <span class="w-10 shrink-0 font-sans text-[11px] tracking-[0.22em] text-muted-foreground">{{ label }}</span>
+    <span class="w-12 shrink-0 whitespace-nowrap font-sans text-[11px] tracking-[0.22em] text-muted-foreground">{{ label }}</span>
     <div class="flex flex-1 flex-wrap gap-1.5">
       <button
         type="button"

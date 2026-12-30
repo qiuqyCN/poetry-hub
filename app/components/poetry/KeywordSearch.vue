@@ -64,7 +64,7 @@ function clear() {
 
 <template>
   <form class="flex flex-wrap items-center gap-x-3 gap-y-2" @submit.prevent="submit">
-    <span class="w-10 shrink-0 font-sans text-[11px] tracking-[0.22em] text-muted-foreground">{{ t('filter.keyword') }}</span>
+    <span class="w-12 shrink-0 whitespace-nowrap font-sans text-[11px] tracking-[0.22em] text-muted-foreground">{{ t('filter.keyword') }}</span>
     <div class="relative min-w-[200px] flex-1 sm:max-w-sm">
       <Search class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
       <input
