@@ -1,0 +1,19 @@
+services:
+  poetry-hub:
+    image: ghcr.io/qiuqycn/poetry-hub:${IMAGE_TAG:-latest}
+    container_name: poetry-hub
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      POETRY_DB_PATH: /app/data/poetry.db
+      APP_DATABASE_PATH: /app/data/app.db
+    ports:
+      # 宿主机监听端口由 .env 的 PORT 控制，容器内部固定 3000
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      # 必须挂载整个 data 目录，容器才能感知 poetry.db 的替换
+      - ${DATA_DIR:-/www/wwwroot/poetry-hub/data}:/app/data

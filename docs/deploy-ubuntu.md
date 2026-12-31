@@ -272,7 +272,7 @@ sudo systemctl start poetry-hub
 
 ### GitHub Actions 自动部署
 
-如果希望 push 到 `master` 后由 GitHub Actions 自动构建并发布到服务器，请查看独立文档：[GitHub Actions 自动部署指南](./deploy-github-actions.md)。工作流会替换服务器上的 `.output` 并重启 `poetry-hub`，不会覆盖 `.env` 与 `data/` 数据库。
+如果希望 push 到 `master` 后自动部署，请查看独立文档：[GitHub Actions 自动部署指南](./deploy-github-actions.md)。该方案使用 Docker + GHCR：工作流构建镜像，服务器通过 `docker compose` 拉取启动，不会覆盖 `.env` 与 `data/` 数据库。
 
 ## 11. 更新诗词数据库
 

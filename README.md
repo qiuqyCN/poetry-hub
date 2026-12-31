@@ -71,7 +71,7 @@ pnpm build
 node .output/server/index.mjs
 ```
 
-完整 Ubuntu 原生部署（Node 26、下载诗词库、systemd、Caddy/Nginx HTTPS、防火墙、日志、升级与数据库更新）见 [docs/deploy-ubuntu.md](./docs/deploy-ubuntu.md)；使用 GitHub Actions 自动部署（push `master` 后自动构建、SSH 发布、失败回滚）见 [docs/deploy-github-actions.md](./docs/deploy-github-actions.md)。本项目不使用 Docker 部署。
+完整 Ubuntu 原生部署（Node 26、下载诗词库、systemd、Caddy/Nginx HTTPS、防火墙、日志、升级与数据库更新）见 [docs/deploy-ubuntu.md](./docs/deploy-ubuntu.md)；推荐的自动部署方式为 Docker + GitHub Actions（push `master` 后自动构建镜像推送 GHCR，服务器拉取启动并带健康检查与失败回滚），详见 [docs/deploy-github-actions.md](./docs/deploy-github-actions.md)。
 
 ## SEO 与图标
 

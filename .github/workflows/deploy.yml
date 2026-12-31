@@ -1,3 +1,9 @@
+# 自动部署流程：
+#   1. build：构建 Node 26 Docker 镜像并推送到 GHCR（latest + sha-xxxxxxxxxxxx）
+#   2. deploy：SSH 到服务器，使用服务器上的 docker-compose.yml 拉取镜像启动，健康检查失败自动回滚
+# 需要配置的 GitHub Secrets：SSH_HOST、SSH_PRIVATE_KEY（可选 SSH_PORT）
+# 可选 GitHub Variable：PUBLIC_SITE_URL
+
 name: Deploy production
 
 on:
@@ -8,69 +14,69 @@ on:
 
 permissions:
   contents: read
+  # 推送镜像到 GHCR 需要 packages: write
+  packages: write
 
+# 同一时间只运行一个部署任务，连续 push 时排队而不是并发部署
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  # 镜像名必须全小写，对应 GitHub 用户/组织与仓库名
+  IMAGE_NAME: ghcr.io/qiuqycn/poetry-hub
+
 jobs:
+  # 构建并推送容器镜像
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      # 每次提交生成唯一标签，用于部署与回滚定位
+      - name: Resolve image tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 使用 Actions 自带的 GITHUB_TOKEN 登录 GHCR
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          version: 12.8.1
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Build and push image
+        uses: docker/build-push-action@v6
         with:
-          node-version: '26'
-          cache: 'pnpm'
+          context: .
+          file: ./Dockerfile
+          # 服务器是 arm64 时改为 linux/arm64
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
+          # 构建期写入站点地址，影响 canonical / hreflang / JSON-LD
+          build-args: |
+            PUBLIC_SITE_URL=${{ vars.PUBLIC_SITE_URL || 'https://shici.qiuyun.dev' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        env:
-          # 构建时写入 canonical / sitemap 使用的站点地址；默认使用线上域名
-          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://shichi.qiuyun.dev' }}
-        run: pnpm build
-
-      - name: Upload build output
-        uses: actions/upload-artifact@v4
-        with:
-          name: nuxt-output
-          path: .output
-          # .output 是隐藏目录，upload-artifact v4 默认排除隐藏文件，需要显式开启
-          include-hidden-files: true
-          retention-days: 3
-          if-no-files-found: error
-
+  # 通过 SSH 在服务器拉取镜像并重启容器
   deploy:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Download build output
-        uses: actions/download-artifact@v4
-        with:
-          name: nuxt-output
-          path: deploy-output
-
-      - name: Resolve output directory
-        id: output
-        run: |
-          if [ -d deploy-output/.output ]; then
-            echo "dir=deploy-output/.output" >> "$GITHUB_OUTPUT"
-          else
-            echo "dir=deploy-output" >> "$GITHUB_OUTPUT"
-          fi
-
+      # 写入部署私钥并收集服务器 host key
       - name: Configure SSH
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
@@ -88,43 +94,77 @@ jobs:
           PORT="${SSH_PORT:-22}"
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Upload output and restart service
+      # 执行远程部署脚本；docker-compose.yml 与 .env 需提前放在服务器目录
+      - name: Deploy container
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
-          OUTPUT_DIR: ${{ steps.output.outputs.dir }}
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
         run: |
           set -euo pipefail
           PORT="${SSH_PORT:-22}"
           SSH="ssh -i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes"
-          REMOTE_ROOT="/www/wwwroot/poetry-hub"
-
-          $SSH "root@${SSH_HOST}" "rm -rf '${REMOTE_ROOT}/.output-next' && mkdir -p '${REMOTE_ROOT}/.output-next'"
-          rsync -az --delete -e "$SSH" "${OUTPUT_DIR}/" "root@${SSH_HOST}:${REMOTE_ROOT}/.output-next/"
-
-          $SSH "root@${SSH_HOST}" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          cd /www/wwwroot/poetry-hub
-
-          # 读取实际监听端口，默认 3000
-          PORT="$(grep -E '^PORT=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"\r ' || true)"
-          PORT="${PORT:-3000}"
-
-          if [ ! -d .output-next ]; then
-            echo "missing .output-next" >&2
+          if [ -z "${IMAGE_TAG:-}" ]; then
+            echo "缺少构建镜像标签" >&2
             exit 1
           fi
 
-          systemctl stop poetry-hub || true
-          if [ -d .output ]; then
-            rm -rf .output.prev
-            mv .output .output.prev
-          fi
-          mv .output-next .output
-          systemctl start poetry-hub
+          $SSH "root@${SSH_HOST}" "IMAGE_TAG='${IMAGE_TAG}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd /www/wwwroot/poetry-hub
 
+          if [ -z "${IMAGE_TAG:-}" ]; then
+            echo "缺少 IMAGE_TAG" >&2
+            exit 1
+          fi
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "服务器未安装 docker" >&2
+            exit 1
+          fi
+          if ! docker compose version >/dev/null 2>&1; then
+            echo "服务器未安装 docker compose 插件" >&2
+            exit 1
+          fi
+          if [ ! -f docker-compose.yml ]; then
+            echo "缺少 docker-compose.yml" >&2
+            exit 1
+          fi
+          if [ ! -f .env ]; then
+            echo "缺少 .env" >&2
+            exit 1
+          fi
+
+          # 读取端口与数据目录
+          PORT="$(grep -E '^[[:space:]]*PORT=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"\r ' || true)"
+          PORT="${PORT:-3000}"
+          DATA_DIR="$(grep -E '^[[:space:]]*DATA_DIR=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"\r ' || true)"
+          DATA_DIR="${DATA_DIR:-/www/wwwroot/poetry-hub/data}"
+
+          mkdir -p "$DATA_DIR"
+          # 容器内使用 node 用户（UID 1000），确保账号库与赏析缓存可写
+          chown -R 1000:1000 "$DATA_DIR"
+
+          # 记录上一个成功镜像标签，用于健康检查失败时回滚
+          if [ -f .deploy-image-tag ]; then
+            PREV_TAG="$(cat .deploy-image-tag 2>/dev/null | tr -d '\r\n' || true)"
+          else
+            PREV_IMAGE="$(docker inspect --format '{{.Config.Image}}' poetry-hub 2>/dev/null || true)"
+            PREV_TAG="${PREV_IMAGE##*:}"
+            if [ "$PREV_TAG" = "$PREV_IMAGE" ]; then
+              PREV_TAG=""
+            fi
+          fi
+
+          # 拉取新镜像并重建容器
+          echo "pulling ${IMAGE_TAG}..."
+          docker compose pull
+
+          echo "starting ${IMAGE_TAG}..."
+          IMAGE_TAG="$IMAGE_TAG" docker compose up -d --remove-orphans
+
+          # 轮询本机首页，最多等待约 30 秒
           ok=0
-          for i in $(seq 1 20); do
+          for i in $(seq 1 30); do
             if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null 2>&1; then
               ok=1
               break
@@ -134,16 +174,23 @@ jobs:
 
           if [ "$ok" -ne 1 ]; then
             echo "health check failed, rolling back" >&2
-            systemctl stop poetry-hub || true
-            rm -rf .output
-            if [ -d .output.prev ]; then
-              mv .output.prev .output
-              systemctl start poetry-hub
+            docker compose logs --tail=100 poetry-hub >&2 || true
+            if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$IMAGE_TAG" ]; then
+              echo "restoring ${PREV_TAG}" >&2
+              IMAGE_TAG="$PREV_TAG" docker compose up -d --remove-orphans || true
+              for i in $(seq 1 20); do
+                if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null 2>&1; then
+                  break
+                fi
+                sleep 1
+              done
             fi
             exit 1
           fi
 
-          rm -rf .output.prev
-          systemctl is-active --quiet poetry-hub
-          echo "deploy ok"
+          # 部署成功：记录标签并清理悬空镜像
+          printf '%s\n' "$IMAGE_TAG" > .deploy-image-tag
+          docker image prune -f >/dev/null 2>&1 || true
+          docker compose ps
+          echo "deploy ok: ${IMAGE_TAG}"
           REMOTE
