@@ -58,6 +58,7 @@ cp .env.example .env
 | `PORT` / `HOST` | 应用监听端口与地址，默认 `3000` / `127.0.0.1` |
 | `POETRY_DB_PATH` | 诗词数据库路径，默认 `data/poetry.db`，支持绝对路径如 `/www/data/poetry.db` |
 | `APP_DATABASE_PATH` | 账号与缓存数据库路径，默认 `data/app.db`，支持绝对路径如 `/www/data/app.db` |
+| `NUXT_PUBLIC_UMAMI_SCRIPT_URL` / `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | Umami 统计脚本地址与站点 ID；留空则不加载统计脚本，运行时可配置 |
 | `DEEPSEEK_API_KEY` 等 | 译文赏析配置；不填时详情页显示「暂未开放」，已缓存内容仍可展示 |
 | `RESEND_API_KEY` / `MAIL_FROM` | 找回密码邮件（Resend）配置；不填密钥时开发环境返回重置链接，生产环境只记录日志 |
 

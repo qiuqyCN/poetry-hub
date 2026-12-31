@@ -15,6 +15,9 @@ export default defineNuxtConfig({
     public: {
       // 站点公开地址，用于 canonical、分享链接与结构化数据；生产可通过 NUXT_PUBLIC_SITE_URL 覆盖
       siteUrl: process.env.PUBLIC_SITE_URL || 'http://localhost:3000',
+      // Umami 统计脚本；通过 NUXT_PUBLIC_UMAMI_SCRIPT_URL / NUXT_PUBLIC_UMAMI_WEBSITE_ID 配置，留空则不加载
+      umamiScriptUrl: process.env.NUXT_PUBLIC_UMAMI_SCRIPT_URL || '',
+      umamiWebsiteId: process.env.NUXT_PUBLIC_UMAMI_WEBSITE_ID || '',
     },
   },
   i18n: {

@@ -96,6 +96,10 @@ DATA_DIR=/www/wwwroot/poetry-hub/data
 DEEPSEEK_API_KEY=
 RESEND_API_KEY=
 MAIL_FROM="诗词文库 <no-reply@qiuyun.dev>"
+
+# 可选：Umami 统计脚本，留空则不加载
+NUXT_PUBLIC_UMAMI_SCRIPT_URL=
+NUXT_PUBLIC_UMAMI_WEBSITE_ID=
 ```
 
 说明：
